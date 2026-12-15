@@ -47,9 +47,10 @@
     return t.replace(/\s+/g, " ");
   }
 
+  // Edit distance with swapped neighbours counting as one typo ("eagel" → "eagle").
   function levenshtein(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return max + 1;
-    let prev = new Array(b.length + 1);
+    let pp = null, prev = new Array(b.length + 1);
     for (let j = 0; j <= b.length; j++) prev[j] = j;
     for (let i = 1; i <= a.length; i++) {
       const cur = [i];
@@ -57,10 +58,11 @@
       for (let j = 1; j <= b.length; j++) {
         const cost = a[i - 1] === b[j - 1] ? 0 : 1;
         cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
         if (cur[j] < rowMin) rowMin = cur[j];
       }
       if (rowMin > max) return max + 1;
-      prev = cur;
+      pp = prev; prev = cur;
     }
     return prev[b.length];
   }
@@ -155,7 +157,7 @@
     const nn = n.replace(/ /g, "");
     if (c.noSpace.has(nn)) return c.answers[c.noSpace.get(nn)];
     if (n.length < 4) return null;
-    const maxD = n.length >= 9 ? 2 : 1;
+    const maxD = n.length >= 9 ? 2 : n.length >= 6 ? 2 : n.length >= 4 ? 1 : 0;
     let best = null, bestD = maxD + 1, tie = false;
     for (const k of c.aliasKeys) {
       if (k.length < 4) continue;
@@ -183,18 +185,32 @@
     const best = new Map(); // answer index -> rank (lower is better)
     if (c.noSpace.has(nn)) best.set(c.noSpace.get(nn), 0);
     const put = (idx, r) => { if (!best.has(idx) || r < best.get(idx)) best.set(idx, r); };
-    const maxD = n.length >= 9 ? 2 : 1;
+    const maxD = n.length >= 9 ? 2 : n.length >= 6 ? 2 : n.length >= 4 ? 1 : 0;
     for (const k of c.aliasKeys) {
       const idx = c.alias.get(k);
       if (variants.includes(k)) { put(idx, 0); continue; }
       if (n.length >= 3 && (" " + k + " ").includes(" " + n + " ")) { put(idx, 1); continue; }
-      if (n.length >= 4 && k.length >= 4) {
-        const d = levenshtein(n, k, maxD);
-        if (d <= maxD) { put(idx, 2 + d); continue; }
+      if (n.length >= 4 && k.length >= 3) {
+        const lim = k.length < 5 ? Math.min(1, maxD) : maxD;
+        const d = levenshtein(n, k, lim);
+        if (d <= lim) { put(idx, 2 + d); continue; }
         for (const w of k.split(" ")) {
           if (w.length < 4 || w === k) continue;
           const dw = levenshtein(n, w, maxD);
           if (dw <= maxD) { put(idx, 3 + dw); break; }
+        }
+      }
+    }
+    // Nothing close? A more specific version of a listed answer ("barn owl" when only "owl" is
+    // listed, "pont de normandie bridge"…): offer the listed answer it contains, ending words first.
+    if (!best.size && n.includes(" ")) {
+      const words = n.split(" ");
+      for (let len = words.length - 1; len >= 1 && !best.size; len--) {
+        for (let st = words.length - len; st >= 0; st--) {
+          const sub = words.slice(st, st + len).join(" ");
+          if (sub.length < 3) continue;
+          const v = [sub, sub.replace(/s$/, ""), sub + "s"];
+          for (const x of v) if (c.alias.has(x)) best.set(c.alias.get(x), 5 + (words.length - st - len));
         }
       }
     }
@@ -205,34 +221,30 @@
   }
 
   // ---------- world model ----------
-  // The "world": n simulated miners who, like real players, hunt for rare answers. Each has a skill
-  // (Beta-shaped: most are middling, a few very good or very bad). For each prompt a miner reaches a
-  // point in the answer list ordered from most to least familiar: weak miners stay near the top,
-  // strong ones reach further down (lists are capped at the first 250 answers, the furthest anyone
-  // realistically gets). The stone is whatever sits there, so harder lists give lower scores.
-  // Opal traps catch ~7% of answers where a prompt has them; Diamonds are rare; ~8% of prompts are missed.
-  const WORLD_MISS = 0.08, WORLD_REACH = 250;
+  // The "world": n simulated miners of mixed skill, all hunting for rare answers. Skill (Beta(2, 2.4),
+  // most are middling players) sets the chance of each stone on a prompt; a stone the prompt doesn't
+  // have is skipped; ~6% of prompts are missed. Calibrated so an average dig lands around 2,500 m, about 30% of
+  // miners pass 2,900 m and ~1% pass 4,500 m, in line with how people rank on Krillion.
+  const WORLD_MISS = 0.06;
+  const WORLD_STONES = { // chance at skill 0 → at skill 1
+    copper: [0.45, 0.08], opal: [0.08, 0.05], sapphire: [0.34, 0.26], emerald: [0.10, 0.30], ruby: [0.025, 0.27], diamond: [0.005, 0.04],
+  };
   function worldModel(prompts, countsByPrompt, n, seed) {
     n = n || 10000;
     const r = mulberry32(seed || 12345);
-    const lists = prompts.map((p) => {
-      const all = compile(p).answers;
-      const plain = all.filter((a) => a.tier.key !== "opal" && a.tier.key !== "diamond").slice(0, WORLD_REACH);
-      return { plain, opal: all.some((a) => a.tier.key === "opal"), diamond: all.some((a) => a.tier.key === "diamond") };
-    });
-    const gamma = (k) => { let x = 0; for (let i = 0; i < k; i++) x -= Math.log(r() || 1e-9); return x; };
+    const present = prompts.map((p) => { const have = new Set(compile(p).answers.map((a) => a.tier.key)); return TIERS.filter((t) => have.has(t.key)); });
+    const gamma = (k) => { let x = 0; for (let i = 0; i < Math.floor(k); i++) x -= Math.log(r() || 1e-9); const f = k - Math.floor(k); if (f) x += f * -Math.log(r() || 1e-9); return x; };
     const depths = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      const a = gamma(2), b = gamma(5) / 2, skill = a / (a + b);   // ≈ Beta(2, 2.5), mean 0.44
-      const e = 3.2 - 2.8 * skill;                                  // reach exponent: high = stays near the top
+      const a = gamma(2), b = gamma(2.4), k = a / (a + b);
       let total = 0;
-      for (const L of lists) {
-        if (r() < WORLD_MISS || !L.plain.length) continue;
-        const u = r();
-        if (L.diamond && u < 0.003 + 0.02 * skill) { total += 100; continue; }
-        if (L.opal && r() < 0.07) { total += 15; continue; }
-        const q = Math.pow(r(), e);
-        total += L.plain[Math.min(L.plain.length - 1, Math.floor(q * L.plain.length))].tier.pts;
+      for (const tiers of present) {
+        if (r() < WORLD_MISS || !tiers.length) continue;
+        let sum = 0;
+        const w = tiers.map((t) => { const [lo, hi] = WORLD_STONES[t.key]; const v = lo + (hi - lo) * k; sum += v; return v; });
+        let u = r() * sum, j = 0;
+        while (j < w.length - 1 && (u -= w[j]) > 0) j++;
+        total += tiers[j].pts;
       }
       depths[i] = total * METRES_PER_POINT;
     }

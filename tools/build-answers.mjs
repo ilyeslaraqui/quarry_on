@@ -25,8 +25,10 @@ const flag = (f) => args.includes(f);
 const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
 const ONLY = opt("--only") ? new Set(opt("--only").split(",").map((s) => s.trim())) : null;
 const REFRESH = flag("--refresh"), OFFLINE = flag("--offline");
-const LANGS = ["en", "fr", "es", "de", "it", "pt", "nl"];
-const MAX_ALIASES = 8;
+// Latin-script languages, so answers typed by people from many cultures match (Arabic, Chinese etc.
+// names can't be typed on a Latin keyboard the same way, so they're left out).
+const LANGS = ["en", "fr", "es", "de", "it", "pt", "nl", "ca", "pl", "sv", "da", "no", "fi", "cs", "ro", "hu", "tr", "id", "ms", "sw", "tl", "vi", "hr", "sk"];
+const MAX_ALIASES = 16;
 const MIN_ANSWERS = 20;   // generated prompts with fewer answers than this are dropped
 const MAX_PROMPTS = 500;  // hand-written + generated; the generated ones with fewest answers go first
 const UA = "QuarryOnAnswerBuilder/1.0 (personal trivia game; https://github.com/)";
@@ -88,6 +90,11 @@ async function checkClasses(check) {
   const ids = Object.keys(check);
   const rows = await sparql(`SELECT ?q ?l WHERE { VALUES ?q { ${ids.map((i) => "wd:" + i).join(" ")} } ?q rdfs:label ?l . FILTER(LANG(?l) = "en") }`);
   const got = Object.fromEntries(rows.map((r) => [qid(r.q), r.l]));
+  // The query service sometimes leaves a label out of a batch: ask again for those one by one
+  for (const i of ids.filter((x) => !got[x])) {
+    const one = await sparql(`SELECT ?l WHERE { wd:${i} rdfs:label ?l . FILTER(LANG(?l) = "en") } # retry`);
+    if (one[0]) got[i] = one[0].l;
+  }
   const bad = ids.filter((i) => !new RegExp(check[i], "i").test(got[i] || ""));
   return { ok: !bad.length, msg: bad.map((i) => `${i} is "${got[i] || "?"}", expected "${check[i]}"`).join("; ") };
 }
@@ -257,6 +264,7 @@ function merge(prompt, src, items) {
     fresh.forEach((a, r) => { a.tier = r < nQ ? "copper" : r < nQ + nA ? "sapphire" : r < nQ + nA + nE ? "emerald" : "ruby"; });
     const g = nQ + nA + Math.floor(nE * 0.3);
     if (N >= MIN_ANSWERS && fresh[g]) fresh[g].tier = "diamond";
+    markRareDiamonds(fresh);
     return { answers: fresh, matched: 0, added: N, A: null, Em: null };
   }
   // Thresholds for new answers, calibrated on the hand-written ones Wikidata also knows:
@@ -268,7 +276,17 @@ function merge(prompt, src, items) {
   if (Em == null || Em >= A) Em = Math.min(A - 1, quantile(famNew, 0.85));
   for (const a of fresh) a.tier = a.fam >= A ? "sapphire" : a.fam >= Em ? "emerald" : "ruby";
   fresh.sort((x, y) => y.fam - x.fam);
+  markRareDiamonds(fresh);
   return { answers: [...answers, ...fresh], matched, added: fresh.length, A, Em };
+}
+
+// On big lists the very rarest real answers are Diamonds too: the bottom ~2% by familiarity,
+// only among answers that are already Ruby. More than one Diamond is fine; rarity decides.
+function markRareDiamonds(list) {
+  const rubies = list.filter((a) => a.tier === "ruby");
+  if (list.length < 300 || rubies.length < 50) return;
+  const n = Math.max(3, Math.round(list.length * 0.02));
+  rubies.sort((x, y) => (x.fam ?? 0) - (y.fam ?? 0)).slice(0, n).forEach((a) => { a.tier = "diamond"; });
 }
 
 function writeFile(prompt, src, merged) {

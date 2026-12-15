@@ -1,6 +1,6 @@
 // Quarry On service worker: makes the app open instantly and work on a bad connection.
 // Bump VERSION whenever you deploy changes so phones pick them up.
-const VERSION = "quarry-on-v7";
+const VERSION = "quarry-on-v8";
 const SHELL = [
   "./", "index.html", "css/app.css", "manifest.webmanifest",
   "js/config.js", "js/prompts.js", "js/prompts-fr.js", "js/engine.js", "js/store.js", "js/app.js",

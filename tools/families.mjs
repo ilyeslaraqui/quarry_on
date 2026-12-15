@@ -75,7 +75,8 @@ const placeCheck = (qid, re) => ({ [qid]: re });
 
 // Places, by country
 for (const [c, qid, name, , re] of pick("fr de it es uk jp cn in br ma eg ca au ru mx ar nl be ch pt gr tr se no kr za ng ir pl at ie dz tn co th id"))
-  add(`city-${c}`, `Name a city in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q515 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q515 ; wdt:P17 wd:${qid} .`, min: 3, limit: 4000, desc: true, check: { Q515: "^city$", ...placeCheck(qid, re) } });
+  // Any town or city with a population (Q486972 = human settlement): many countries' towns aren't tagged "city"
+  add(`city-${c}`, `Name a city or town in ${the(name)}`, { where: `?item wdt:P17 wd:${qid} ; wdt:P1082 ?pop ; wdt:P31/wdt:P279* wd:Q486972 .`, fallback: `?item wdt:P31/wdt:P279* wd:Q515 ; wdt:P17 wd:${qid} .`, min: 10, limit: 8000, desc: true, check: { Q486972: "human settlement", Q515: "^city$", ...placeCheck(qid, re) } });
 for (const [c, qid, name, , re] of pick("fr de it es uk us jp cn in br ma ca au ru mx ar ch pt no se nz tr eg za co"))
   add(`river-${c}`, `Name a river in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q4022 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q4022 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["river", "rio", "riviere", "fleuve", "oued", "fluss", "fiume"], check: { Q4022: "river", ...placeCheck(qid, re) } });
 for (const [c, qid, name, , re] of pick("fr it es ch at us ca jp ma nz no in cn tr gr"))
@@ -108,11 +109,11 @@ for (const [c, qid, name, , re] of pick("uk fr de it es pt nl br ar ma eg tr us 
   add(`club-${c}`, `Name a football club from ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q476028 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q476028 ; wdt:P17 wd:${qid} .`, min: 3, limit: 3000, desc: true, check: { Q476028: "football club", ...placeCheck(qid, re) } });
 
 // ---------------------------------------------------------------- works by a creator
-const songs = [["Q1299", "The Beatles", "beatles"], ["Q15862", "Queen", "queen"], ["Q2831", "Michael Jackson", "michael jackson"], ["Q1744", "Madonna", "madonna"], ["Q26876", "Taylor Swift", "taylor swift"], ["Q36153", "Beyoncé", "beyonc"], ["Q33240", "Drake", "drake"], ["Q36844", "Rihanna", "rihanna"], ["Q47447", "Ed Sheeran", "ed sheeran"], ["Q23215", "Adele", "adele"], ["Q5608", "Eminem", "eminem"], ["Q303", "Elvis Presley", "elvis"], ["Q392", "Bob Dylan", "bob dylan"], ["Q5383", "David Bowie", "bowie"], ["Q11036", "The Rolling Stones", "rolling stones"], ["Q45188", "Coldplay", "coldplay"], ["Q15935", "Kanye West", "kanye|\\bye\\b"], ["Q19848", "Lady Gaga", "lady gaga"], ["Q185828", "Daft Punk", "daft punk"], ["Q2737", "Bruno Mars", "bruno mars"], ["Q15869", "Elton John", "elton john"], ["Q1203", "John Lennon", "lennon"], ["Q4235", "Shakira", "shakira"], ["Q11649", "Nirvana", "nirvana"], ["Q41076", "ABBA", "abba"]];
+const songs = [["Q1299", "The Beatles", "beatles"], ["Q15862", "Queen", "queen"], ["Q2831", "Michael Jackson", "michael jackson"], ["Q1744", "Madonna", "madonna"], ["Q26876", "Taylor Swift", "taylor swift"], ["Q36153", "Beyoncé", "beyonc"], ["Q33240", "Drake", "drake"], ["Q36844", "Rihanna", "rihanna"], ["Q47447", "Ed Sheeran", "ed sheeran"], ["Q23215", "Adele", "adele"], ["Q5608", "Eminem", "eminem"], ["Q303", "Elvis Presley", "elvis"], ["Q392", "Bob Dylan", "bob dylan"], ["Q5383", "David Bowie", "bowie"], ["Q11036", "The Rolling Stones", "rolling stones"], ["Q45188", "Coldplay", "coldplay"], ["Q15935", "Kanye West", "kanye|\\bye\\b"], ["Q19848", "Lady Gaga", "lady gaga"], ["Q185828", "Daft Punk", "daft punk"], ["Q1450", "Bruno Mars", "bruno mars"], ["Q2808", "Elton John", "elton john"], ["Q1203", "John Lennon", "lennon"], ["Q34424", "Shakira", "shakira"], ["Q11649", "Nirvana", "nirvana"], ["Q18233", "ABBA", "abba"]];
 for (const [qid, name, re] of songs)
   add(`song-${qid}`, `Name a song by ${name}`, { where: `?item wdt:P175 wd:${qid} . VALUES ?t { wd:Q7366 wd:Q134556 wd:Q105543609 } ?item wdt:P31 ?t .`, min: 1, limit: 2000, check: { [qid]: re } });
 
-const films = [["Q8877", "Steven Spielberg", "spielberg"], ["Q25191", "Christopher Nolan", "nolan"], ["Q2001", "Stanley Kubrick", "kubrick"], ["Q7374", "Alfred Hitchcock", "hitchcock"], ["Q3772", "Quentin Tarantino", "tarantino"], ["Q41148", "Martin Scorsese", "scorsese"], ["Q55400", "Hayao Miyazaki", "miyazaki"], ["Q56005", "Ridley Scott", "ridley scott"], ["Q42574", "James Cameron", "james cameron"], ["Q56094", "Francis Ford Coppola", "coppola"], ["Q8006", "Akira Kurosawa", "kurosawa"], ["Q223687", "Wes Anderson", "wes anderson"], ["Q56008", "Tim Burton", "tim burton"], ["Q200396", "David Fincher", "fincher"], ["Q4465", "Peter Jackson", "peter jackson"], ["Q51547", "Jean-Luc Godard", "godard"], ["Q47284", "Luc Besson", "besson"], ["Q8003", "Clint Eastwood", "eastwood"], ["Q13595311", "Denis Villeneuve", "villeneuve"], ["Q40026", "Pedro Almodóvar", "almod"]];
+const films = [["Q8877", "Steven Spielberg", "spielberg"], ["Q25191", "Christopher Nolan", "nolan"], ["Q2001", "Stanley Kubrick", "kubrick"], ["Q7374", "Alfred Hitchcock", "hitchcock"], ["Q3772", "Quentin Tarantino", "tarantino"], ["Q41148", "Martin Scorsese", "scorsese"], ["Q55400", "Hayao Miyazaki", "miyazaki"], ["Q56005", "Ridley Scott", "ridley scott"], ["Q42574", "James Cameron", "james cameron"], ["Q56094", "Francis Ford Coppola", "coppola"], ["Q8006", "Akira Kurosawa", "kurosawa"], ["Q223687", "Wes Anderson", "wes anderson"], ["Q56008", "Tim Burton", "tim burton"], ["Q184903", "David Fincher", "fincher"], ["Q4465", "Peter Jackson", "peter jackson"], ["Q53001", "Jean-Luc Godard", "godard"], ["Q484779", "Luc Besson", "besson"], ["Q43203", "Clint Eastwood", "eastwood"], ["Q548823", "Denis Villeneuve", "villeneuve"], ["Q55171", "Pedro Almodóvar", "almod"]];
 for (const [qid, name, re] of films)
   add(`film-${qid}`, `Name a film directed by ${name}`, { where: `?item wdt:P57 wd:${qid} .`, min: 1, limit: 500, check: { [qid]: re } });
 
@@ -136,9 +137,9 @@ const clubs = [["Q8682", "Real Madrid", "real madrid"], ["Q7156", "FC Barcelona"
 for (const [qid, name, re] of clubs)
   add(`team-${qid}`, `Name a footballer who has played for ${name}`, { where: `?item wdt:P54 wd:${qid} ; wdt:P106 wd:Q937857 .`, min: 3, limit: 4000, desc: true, check: { [qid]: re, Q937857: "football player" } });
 
-const worlds = [["Q886", "The Simpsons", "simpsons", "P1441"], ["Q23572", "Game of Thrones", "game of thrones", "P1441"], ["Q79784", "Friends", "friends", "P1441"], ["Q81738", "Middle-earth (Tolkien)", "middle.earth", "P1080"], ["Q931597", "the Marvel universe", "marvel", "P1080"], ["Q1152150", "the DC universe", "dc universe", "P1080"], ["Q8337", "Harry Potter", "harry potter", "P1441"], ["Q5410773", "the Harry Potter world", "harry potter|wizarding", "P1080"], ["Q12379", "the Mario games", "mario", "P1080"], ["Q16178", "The Legend of Zelda", "zelda", "P1080"], ["Q1095", "One Piece", "one piece", "P1441"], ["Q993", "Naruto", "naruto", "P1441"], ["Q16290", "Dragon Ball", "dragon ball", "P1441"], ["Q130359", "The Office (US)", "office", "P1441"], ["Q1079", "Breaking Bad", "breaking bad", "P1441"]];
+const worlds = [["Q886", "The Simpsons", "simpsons", "P1441"], ["Q23572", "Game of Thrones", "game of thrones", "P1441"], ["Q79784", "Friends", "friends", "P1441"], ["Q81738", "Middle-earth (Tolkien)", "tolkien|middle.earth", "P1080"], ["Q931597", "the Marvel universe", "marvel", "P1080"], ["Q1152150", "the DC universe", "dc universe", "P1080"], ["Q8337", "Harry Potter", "harry potter", "P1441"], ["Q5410773", "the Harry Potter world", "harry potter|wizarding", "P1080"], ["Q4803535", "the Mario games", "mario", "P1080"], ["Q12393", "The Legend of Zelda", "zelda", "P1080"], ["Q28667972", "One Piece", "one piece", "P1441"], ["Q26971382", "Naruto", "naruto", "P1441"], ["Q2020", "Dragon Ball", "dragon ball", "P1441"], ["Q23831", "The Office (US)", "office", "P1441"], ["Q1079", "Breaking Bad", "breaking bad", "P1441"]];
 for (const [qid, name, re, prop] of worlds)
-  add(`char-${qid}`, `Name a character from ${name}`, { where: `?item wdt:${prop} wd:${qid} ; wdt:P31/wdt:P279* wd:Q95074 .`, fallback: `?item wdt:${prop} wd:${qid} .`, min: 1, limit: 2000, check: { [qid]: re, Q95074: "character" } });
+  add(`char-${qid}`, `Name a character from ${name}`, { where: `?item (wdt:P1441|wdt:P1080|wdt:P8345) wd:${qid} ; wdt:P31/wdt:P279* wd:Q95074 .`, fallback: `?item (wdt:P1441|wdt:P1080|wdt:P8345) wd:${qid} .`, min: 1, limit: 3000, check: { [qid]: re, Q95074: "character" } });
 
 // ---------------------------------------------------------------- single categories
 const single = [
@@ -173,7 +174,7 @@ const single = [
   ["boxer", "Name a boxer", "?item wdt:P106 wd:Q11338576 .", 12, { Q11338576: "boxer" }, []],
   ["cyclist", "Name a cyclist", "?item wdt:P106 wd:Q2309784 .", 15, { Q2309784: "cyclist" }, []],
   ["bball", "Name a basketball player", "?item wdt:P106 wd:Q3665646 .", 15, { Q3665646: "basketball player" }, []],
-  ["racer", "Name a racing driver", "?item wdt:P106 wd:Q10841764 .", 15, { Q10841764: "racing" }, []],
+  ["racer", "Name a Formula One driver", "?item wdt:P106 wd:Q10841764 .", 2, { Q10841764: "formula one driver" }, []],
   ["golfer", "Name a golfer", "?item wdt:P106 wd:Q11303721 .", 12, { Q11303721: "golfer" }, []],
   ["swimmer", "Name a swimmer", "?item wdt:P106 wd:Q10843402 .", 15, { Q10843402: "swimmer" }, []],
   ["athlete", "Name a track and field athlete", "?item wdt:P106 wd:Q11513337 .", 20, { Q11513337: "athletics|track" }, []],
@@ -241,7 +242,7 @@ for (const [code, q, re] of patterns) out.push({ id: `wd-${code}`, q, src: re ? 
 
 // One line under each prompt saying what counts.
 const HINTS = {
-  city: "Any city or large town", river: "Any river that flows through it", mount: "Any mountain, peak or volcano", isle: "Any island that belongs to it",
+  city: "Any city, town or village with its own Wikipedia page", river: "Any river that flows through it", mount: "Any mountain, peak or volcano", isle: "Any island that belongs to it",
   castle: "Any castle, château, palace or fortress", uni: "Any university", dish: "Any dish, snack, bread or dessert from that cuisine",
   fb: "Any professional footballer, men's or women's, any era", wr: "Any novelist, poet, playwright or author, any era", pa: "Any painter, any era",
   si: "Any singer, any genre, any era", ac: "Any film or TV actor or actress", club: "Any professional football club, past or present",

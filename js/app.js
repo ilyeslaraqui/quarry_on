@@ -686,51 +686,81 @@
       todayLine ? h("div", { class: "today-line" }, todayLine) : null);
   }
 
-  // Answer table for one prompt: every stone with its answers; the deep stones behind a tap,
-  // the Diamond behind letter tiles.
-  function answerTable(p, mineKey) {
-    const all = E.compile(p).answers;
+  // Answer table for one prompt, on its own full-screen page (lists can run to thousands):
+  // every stone with its answers; the deep stones behind a tap, Diamonds behind letter tiles,
+  // and a search box to find any answer. Names are drawn as plain text in pages of 250.
+  function openAnswerTable(p, mineKey) {
+    const comp = E.compile(p), all = comp.answers;
     const by = {};
     for (const a of all) (by[a.tier.key] = by[a.tier.key] || []).push(a);
-    const wrap = h("div", { class: "atable" });
-    for (const t of E.TIERS) {
-      const list = by[t.key] || [];
-      if (!list.length) continue;
-      const names = h("div", { class: "anames" });
-      const CAP = 300;
+    const PAGE = 250;
+    const namesText = (list, upto) => {
+      const out = [];
+      let buf = [];
+      const flush = () => { if (buf.length) { out.push(document.createTextNode(buf.join(" · "))); buf = []; } };
+      list.slice(0, upto).forEach((a, k) => {
+        if (a.key === mineKey) { flush(); if (k) out.push(document.createTextNode(" · ")); out.push(h("b", { class: "yours" }, a.label)); if (k < Math.min(upto, list.length) - 1) out.push(document.createTextNode(" · ")); }
+        else buf.push(a.label);
+      });
+      flush();
+      return out;
+    };
+    const tierBlock = (t, list) => {
+      const names = h("p", { class: "anames" });
+      let shown = 0, more = null;
       const fill = () => {
-        const kids = list.slice(0, CAP).map((a) => h("span", { class: a.key === mineKey ? "mine" : "" }, a.label));
-        if (list.length > CAP) kids.push(h("span", { class: "faint more" }, `and ${(list.length - CAP).toLocaleString("en-GB")} more`));
-        names.replaceChildren(...kids);
+        shown = Math.min(list.length, shown + PAGE);
+        names.replaceChildren(...namesText(list, shown));
+        if (more) more.remove();
+        more = shown < list.length ? h("button", { class: "reveal-btn more-btn", onclick: fill }, `Show ${Math.min(PAGE, list.length - shown).toLocaleString("en-GB")} more of ${(list.length - shown).toLocaleString("en-GB")}`) : null;
+        if (more) block.appendChild(more);
       };
       let ctl = null;
       if (t.key === "diamond") {
-        const word = list[0].label;
-        names.replaceChildren(h("span", { class: "tiles" }, [...word].map((ch, k) => h("i", { class: ch === " " ? "sp" : "" }, k === 0 || /[^a-z0-9]/i.test(ch) ? ch : ""))));
-        ctl = h("button", { class: "reveal-btn", onclick: () => { names.replaceChildren(h("span", { class: list[0].key === mineKey ? "mine" : "" }, word)); ctl.remove(); } }, "Reveal");
+        const tiles = (word) => h("span", { class: "tiles" }, [...word].map((ch, k) => h("i", { class: ch === " " ? "sp" : "" }, k === 0 || /[^a-z0-9]/i.test(ch) ? ch : "")));
+        const few = list.slice(0, 6);
+        names.replaceChildren(...few.map((a) => h("span", { class: "dline" }, tiles(a.label))), list.length > few.length ? h("span", { class: "faint" }, `+ ${list.length - few.length} more`) : "");
+        ctl = h("button", { class: "reveal-btn", onclick: () => { shown = 0; fill(); ctl.remove(); } }, "Reveal");
       } else if (t.key === "ruby" || (t.key === "emerald" && list.length > 12)) {
-        names.replaceChildren(h("span", { class: "faint" }, list.some((a) => a.key === mineKey) ? `Including yours, ${E.label(p, mineKey)}` : ""));
+        names.replaceChildren(h("span", { class: "faint" }, list.some((a) => a.key === mineKey) ? `Yours is in here: ${E.label(p, mineKey)}` : "Hidden, so you can keep hunting"));
         ctl = h("button", { class: "reveal-btn", onclick: () => { fill(); ctl.remove(); } }, "Reveal");
-      } else fill();
-      wrap.appendChild(h("div", { class: "arow" }, h("div", { class: "ahead" }, chip(t), h("span", { class: "faint num" }, `${list.length.toLocaleString("en-GB")} answer${list.length > 1 ? "s" : ""} · ${t.pts} pts`), h("span", { class: "spacer" }), ctl), names));
-    }
-    return wrap;
+      }
+      const block = h("section", { class: "arow" }, h("div", { class: "ahead" }, chip(t), h("span", { class: "faint num" }, `${list.length.toLocaleString("en-GB")} answer${list.length > 1 ? "s" : ""} · ${t.pts} pts`), h("span", { class: "spacer" }), ctl), names);
+      if (!ctl) fill();
+      return block;
+    };
+    const tiersView = h("div", { class: "atable" }, E.TIERS.filter((t) => (by[t.key] || []).length).map((t) => tierBlock(t, by[t.key])));
+    const results = h("div", { class: "atable", style: { display: "none" } });
+    const search = h("input", { class: "tsearch", type: "search", placeholder: `Search ${all.length.toLocaleString("en-GB")} answers`, autocomplete: "off", autocapitalize: "off", spellcheck: "false", oninput: () => {
+      const q = E.normalize(search.value);
+      if (q.length < 2) { results.style.display = "none"; tiersView.style.display = ""; return; }
+      const seen = new Set();
+      for (const [k, idx] of comp.alias) { if (seen.size >= 120) break; if (k.includes(q)) seen.add(idx); }
+      const hits = [...seen].sort((x, y) => x - y).map((idx) => all[idx]);
+      results.replaceChildren(...(hits.length ? hits.map((a) => h("div", { class: "hit" }, chip(a.tier), h("span", { class: a.key === mineKey ? "yours" : "" }, a.label))) : [h("div", { class: "faint" }, "Not on the list")]));
+      results.style.display = ""; tiersView.style.display = "none";
+      body.scrollTop = 0;
+    } });
+    const body = h("div", { class: "tp-body" }, tiersView, results);
+    const close = () => { page.remove(); document.body.classList.remove("table-open"); };
+    const page = h("div", { class: "tablepage", role: "dialog", "aria-modal": "true" },
+      h("header", null, h("div", { class: "tp-q" }, p.q, hintFor(p) ? h("div", { class: "q-hint" }, hintFor(p)) : null), h("button", { class: "reveal-btn", onclick: close, "aria-label": "Close" }, "Done")),
+      h("div", { class: "tp-search" }, search),
+      body);
+    document.body.classList.add("table-open");
+    document.body.appendChild(page);
   }
 
   function breakdown(prompts, scored, counts, friendPicks) {
     return h("div", { class: "card breakdown" }, prompts.map((p, i) => {
       const r = scored.rows[i];
       const fp = (friendPicks || []).map((f) => f.picks[i] && f.picks[i].key ? `${f.name}: ${E.label(p, f.picks[i].key)} (${((f.picks[i].tier && E.TIER[f.picks[i].tier]) || E.scoreAnswer(p, f.picks[i].key, {}).tier).name})` : null).filter(Boolean);
-      const tableSlot = h("div");
-      const toggle = h("button", { class: "btn ghost sm block", style: { marginTop: "8px" }, onclick: () => {
-        if (tableSlot.firstChild) { tableSlot.replaceChildren(); toggle.textContent = "Answer table"; }
-        else { tableSlot.replaceChildren(answerTable(p, r && r.key)); toggle.textContent = "Hide answer table"; }
-      } }, "Answer table");
+      const toggle = h("button", { class: "btn ghost sm block", style: { marginTop: "8px" }, onclick: () => openAnswerTable(p, r && r.key) }, "Answer table");
       return h("div", { class: "item" },
         h("div", { class: "q" }, `${i + 1}. ${p.q}`, hintFor(p) ? h("div", { class: "q-hint" }, hintFor(p)) : null),
         h("div", { class: "a" }, h("b", null, r && r.key ? E.label(p, r.key) : "—"), r ? h("span", { class: "row" }, h("span", { class: "faint num" }, r.key ? `+${r.pts}` : ""), chip(r.tier)) : null),
         fp.length ? h("div", { class: "others" }, fp.join(" · ")) : null,
-        toggle, tableSlot);
+        toggle);
     }));
   }
 
