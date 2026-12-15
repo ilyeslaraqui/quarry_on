@@ -5,6 +5,8 @@
 //   node tools/build-answers.mjs --only p036     just these prompts (comma-separated)
 //   node tools/build-answers.mjs --refresh       ignore the download cache and fetch again
 //   node tools/build-answers.mjs --offline       only use what's already cached (no network)
+//   node tools/build-answers.mjs --raw file.json.gz   build from lists downloaded by tools/browser-build.js
+//   node tools/build-answers.mjs --manifest      write tools/manifest.json, the job list for tools/browser-build.js
 //
 // Needs Node 18 or newer. No packages to install. Writes answers/<id>.json and answers/index.json.
 // Downloads are cached in tools/.cache, so re-running is quick.
@@ -13,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import SOURCES from "./sources.mjs";
 import FAMILIES from "./families.mjs";
@@ -24,10 +27,7 @@ const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
 const ONLY = opt("--only") ? new Set(opt("--only").split(",").map((s) => s.trim())) : null;
-const REFRESH = flag("--refresh"), OFFLINE = flag("--offline");
-// Latin-script languages, so answers typed by people from many cultures match (Arabic, Chinese etc.
-// names can't be typed on a Latin keyboard the same way, so they're left out).
-const LANGS = ["en", "fr", "es", "de", "it", "pt", "nl", "ca", "pl", "sv", "da", "no", "fi", "cs", "ro", "hu", "tr", "id", "ms", "sw", "tl", "vi", "hr", "sk"];
+const REFRESH = flag("--refresh"), OFFLINE = flag("--offline"), RAW_FILE = opt("--raw");
 const MAX_ALIASES = 16;
 const MIN_ANSWERS = 20;   // generated prompts with fewer answers than this are dropped
 const MAX_PROMPTS = 500;  // hand-written + generated; the generated ones with fewest answers go first
@@ -35,9 +35,12 @@ const UA = "QuarryOnAnswerBuilder/1.0 (personal trivia game; https://github.com/
 
 // ---------------------------------------------------------------- load the game's own engine
 globalThis.window = globalThis;
-for (const f of ["js/config.js", "js/prompts.js", "js/prompts-fr.js", "js/engine.js"]) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), "utf8"), { filename: f });
+for (const f of ["js/config.js", "js/prompts.js", "js/prompts-fr.js", "js/engine.js", "tools/fetch-core.js"]) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), "utf8"), { filename: f });
 const E = globalThis.FathomEngine;
 const PROMPTS = globalThis.FATHOM_PROMPTS;
+const QF = globalThis.QuarryFetch;
+// Lists downloaded in a browser by tools/browser-build.js, used instead of the network
+const RAW = RAW_FILE ? JSON.parse((RAW_FILE.endsWith(".gz") ? zlib.gunzipSync : (b) => b)(fs.readFileSync(RAW_FILE)).toString("utf8")) : null;
 
 // ---------------------------------------------------------------- downloads (cached)
 fs.mkdirSync(CACHE, { recursive: true });
@@ -85,51 +88,35 @@ async function sparql(query) {
 }
 const qid = (uri) => uri.replace("http://www.wikidata.org/entity/", "");
 
-// ---------------------------------------------------------------- Wikidata
-async function checkClasses(check) {
-  const ids = Object.keys(check);
-  const rows = await sparql(`SELECT ?q ?l WHERE { VALUES ?q { ${ids.map((i) => "wd:" + i).join(" ")} } ?q rdfs:label ?l . FILTER(LANG(?l) = "en") }`);
-  const got = Object.fromEntries(rows.map((r) => [qid(r.q), r.l]));
-  // The query service sometimes leaves a label out of a batch: ask again for those one by one
-  for (const i of ids.filter((x) => !got[x])) {
-    const one = await sparql(`SELECT ?l WHERE { wd:${i} rdfs:label ?l . FILTER(LANG(?l) = "en") } # retry`);
-    if (one[0]) got[i] = one[0].l;
+// ---------------------------------------------------------------- Wikidata and GBIF (tools/fetch-core.js)
+const io = {
+  sparql,
+  getJSON: async (url) => cached("json:" + url, async () => JSON.parse(await httpText(url))),
+};
+// → { check, note, items: [{label, names, fam, desc}] }
+async function sourceItems(id, src) {
+  let res;
+  if (RAW) {
+    const r = RAW.sources[id];
+    if (!r) throw new Error("not in the downloaded lists");
+    if (r.error) throw new Error(r.error);
+    res = { check: r.check, note: r.note, items: r.items.map(([label, sl, desc, names]) => ({ label, sl, desc, names: [label, ...(names || [])] })) };
+  } else {
+    let shown = false;
+    res = await QF.fetchSource(src, io, (n, total) => { if (total > 1000) { shown = true; process.stdout.write(`\r    names ${n}/${total}`); } });
+    if (shown) process.stdout.write("\n");
   }
-  const bad = ids.filter((i) => !new RegExp(check[i], "i").test(got[i] || ""));
-  return { ok: !bad.length, msg: bad.map((i) => `${i} is "${got[i] || "?"}", expected "${check[i]}"`).join("; ") };
-}
-async function wikidataItems(src) {
-  const run = (where) => sparql(`SELECT ?item ?sl ?label ?desc WHERE {
-  { SELECT DISTINCT ?item ?sl WHERE { ${where} ?item wikibase:sitelinks ?sl . FILTER(?sl >= ${src.min || 1}) } ORDER BY DESC(?sl) LIMIT ${src.limit || 5000} }
-  OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) = "en") }
-  OPTIONAL { ?item schema:description ?desc . FILTER(LANG(?desc) = "en") }
-}`);
-  let rows;
-  try { rows = await run(src.where); }
-  catch (e) {
-    const fallback = src.fallback || (src.where.includes("wdt:P31/wdt:P279*") ? src.where.replaceAll("wdt:P31/wdt:P279*", "wdt:P31") : null);
-    if (!e.timeout || !fallback) throw e;
-    console.log("    timed out; retrying a simpler query");
-    rows = await run(fallback);
-  }
-  const items = new Map();
-  for (const r of rows) {
-    const id = qid(r.item);
-    if (!items.has(id)) items.set(id, { id, sl: Number(r.sl), label: r.label || "", desc: r.desc || "", names: new Set() });
-  }
-  // every language's names and aliases, in batches
-  const ids = [...items.keys()];
-  for (let i = 0; i < ids.length; i += 400) {
-    const chunk = ids.slice(i, i + 400);
-    const lab = await sparql(`SELECT ?item ?l WHERE { VALUES ?item { ${chunk.map((x) => "wd:" + x).join(" ")} } ?item rdfs:label|skos:altLabel ?l . FILTER(LANG(?l) IN (${LANGS.map((l) => `"${l}"`).join(",")})) }`);
-    for (const r of lab) items.get(qid(r.item))?.names.add(r.l);
-    if (ids.length > 1000) process.stdout.write(`\r    names ${Math.min(i + 400, ids.length)}/${ids.length}`);
-  }
-  if (ids.length > 1000) process.stdout.write("\n");
-  return [...items.values()].map((it) => {
-    const label = it.label || [...it.names][0] || "";
-    return { label, names: [label, ...it.names], fam: it.sl, desc: it.desc };
-  }).filter((x) => x.label && !/^Q\d+$/.test(x.label));
+  // Wikidata writes common nouns in lower case ("grey wolf"): show them capitalised
+  const cap = (s) => /^\p{Ll}/u.test(s) ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  // Optional per-source filters, for classes on Wikidata that also hold things that don't fit the
+  // question (federations under ball games, phones under appliances, book chapters…)
+  const re = (x) => (x ? new RegExp(x, "i") : null);
+  const exL = re(src.excludeLabel), exD = re(src.excludeDesc), inD = re(src.includeDesc);
+  const keep = (it) => !(exL && exL.test(it.label)) && !(exD && exD.test(it.desc || "")) && !(inD && !inD.test(it.desc || ""));
+  const items = res.items.filter(keep);
+  const dropped = res.items.length - items.length;
+  return { check: res.check, note: [res.note, dropped ? `${dropped} filtered out` : ""].filter(Boolean).join("; "),
+    items: items.map((it) => ({ label: cap(it.label), names: it.names, fam: it.sl, desc: it.desc || "" })) };
 }
 
 // ---------------------------------------------------------------- dictionaries
@@ -141,7 +128,7 @@ const DICT = {
 let dictCache = null;
 async function dictionaries() {
   if (dictCache) return dictCache;
-  const get = async (name) => (await cached("dict:" + DICT[name], async () => ({ text: await httpText(DICT[name]) }))).text;
+  const get = async (name) => RAW ? RAW.dicts[name] : (await cached("dict:" + DICT[name], async () => ({ text: await httpText(DICT[name]) }))).text;
   const words = new Set((await get("words")).split(/\r?\n/).map((w) => w.trim().toLowerCase()).filter(Boolean));
   const cmu = new Map();
   for (const line of (await get("cmu")).split(/\r?\n/)) {
@@ -165,7 +152,9 @@ async function wordItems(src) {
     if (i < 0) throw new Error(`"${src.rhymeWith}" isn't in the pronouncing dictionary`);
     rhyme = ph.slice(i).map((p) => p.replace(/\d$/, "")).join(" ");
   }
-  const tail = rhyme ? new RegExp("(^| )" + rhyme.split(" ").map((p) => ("AEIOU".includes(p[0]) ? p + "[012]" : p)).join(" ") + "$") : null;
+  // the rhyme's first vowel must be stressed in the word too ("going" doesn't rhyme with "ring")
+  let firstVowel = true;
+  const tail = rhyme ? new RegExp("(^| )" + rhyme.split(" ").map((p) => { if (!"AEIOU".includes(p[0])) return p; const s = firstVowel ? "[12]" : "[012]"; firstVowel = false; return p + s; }).join(" ") + "$") : null;
   for (const w of words) {
     if (w.length < 2) continue;
     const known = freq.has(w) || cmu.has(w);           // drops most junk in the big word list
@@ -313,6 +302,12 @@ async function main() {
     ...PROMPTS.filter((p) => SOURCES[p.id]).map((p) => ({ p, src: SOURCES[p.id] })),
     ...FAMILIES.filter((f) => !handIds.has(f.id)).map((f) => ({ p: { id: f.id, q: f.q, a: "", generated: true }, src: f.src })),
   ];
+  if (flag("--manifest")) { // the job list for tools/browser-build.js
+    const jobs = all.filter(({ src }) => src.kind !== "words").map(({ p, src }) => ({ id: p.id, src }));
+    fs.writeFileSync(path.join(ROOT, "tools", "manifest.json"), JSON.stringify({ jobs, dicts: DICT }));
+    console.log(`tools/manifest.json: ${jobs.length} lists to fetch`);
+    return;
+  }
   const wanted = (id) => !ONLY || ONLY.has(id) || [...ONLY].some((o) => o.endsWith("*") && id.startsWith(o.slice(0, -1)));
   const todo = all.filter(({ p }) => wanted(p.id));
   if (!todo.length) { console.log("Nothing to build. Check --only ids against tools/sources.mjs and tools/families.mjs."); return; }
@@ -324,11 +319,13 @@ async function main() {
     process.stdout.write(`[${n}/${todo.length}] ${p.id}  ${p.q}\n`);
     try {
       let items;
-      if (src.kind === "wikidata") {
-        const c = await checkClasses(src.check || {});
-        if (!c.ok) { console.log(`    SKIPPED: Wikidata ids don't match: ${c.msg}\n`); report.push([p.id, "skipped (id check)"]); dropFile(p); continue; }
-        items = await wikidataItems(src);
-      } else items = await wordItems(src);
+      if (src.kind === "words") items = await wordItems(src);
+      else {
+        const r = await sourceItems(p.id, src);
+        if (!r.check.ok) { console.log(`    SKIPPED: Wikidata ids don't match: ${r.check.msg}\n`); report.push([p.id, "skipped (id check)"]); dropFile(p); continue; }
+        if (r.note) console.log("    " + r.note);
+        items = r.items;
+      }
       const merged = merge(p, src, items);
       if (p.generated && merged.answers.length < MIN_ANSWERS) {
         console.log(`    SKIPPED: only ${merged.answers.length} answers\n`); report.push([p.id, "skipped (too few answers)"]); dropFile(p); continue;
@@ -338,7 +335,7 @@ async function main() {
       for (const a of merged.answers) by[a.tier] = (by[a.tier] || 0) + 1;
       const sample = merged.answers.filter((a) => !a.keys).slice(0, 8).map((a) => a.label).join(", ");
       console.log(`    ${merged.answers.length.toLocaleString()} answers (+${merged.added.toLocaleString()} new${p.generated ? "" : `, ${merged.matched} matched`}) · ` +
-        `copper ${by.copper || 0} · sapphire ${by.sapphire || 0} · emerald ${by.emerald || 0} · ruby ${by.ruby || 0}${by.diamond ? " · diamond 1" : ""} · ${(bytes / 1024).toFixed(0)} KB`);
+        `copper ${by.copper || 0} · sapphire ${by.sapphire || 0} · emerald ${by.emerald || 0} · ruby ${by.ruby || 0}${by.diamond ? ` · diamond ${by.diamond}` : ""} · ${(bytes / 1024).toFixed(0)} KB`);
       if (sample) console.log(`    most familiar${p.generated ? "" : " new"}: ${sample}`);
       console.log("");
       report.push([p.id, `${merged.answers.length} answers`]);

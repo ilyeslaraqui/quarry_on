@@ -74,171 +74,249 @@ function add(id, q, src) {
 const placeCheck = (qid, re) => ({ [qid]: re });
 
 // Places, by country
-for (const [c, qid, name, , re] of pick("fr de it es uk jp cn in br ma eg ca au ru mx ar nl be ch pt gr tr se no kr za ng ir pl at ie dz tn co th id"))
-  // Any town or city with a population (Q486972 = human settlement): many countries' towns aren't tagged "city"
-  add(`city-${c}`, `Name a city or town in ${the(name)}`, { where: `?item wdt:P17 wd:${qid} ; wdt:P1082 ?pop ; wdt:P31/wdt:P279* wd:Q486972 .`, fallback: `?item wdt:P31/wdt:P279* wd:Q515 ; wdt:P17 wd:${qid} .`, min: 10, limit: 8000, desc: true, check: { Q486972: "human settlement", Q515: "^city$", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("fr de it es uk us jp cn in br ma ca au ru mx ar ch pt no se nz tr eg za co"))
+for (const [c, qid, name, , re] of pick("fr de it es uk jp in br ma eg ca au mx nl be ch pt gr tr ie dz tn cn ru"))
+  // Any city, town or village. Most countries: the general classes plus each country's own (commune of
+  // France, comune of Italy…), looked up class by class (fast). North African countries tag their towns
+  // less consistently, so there any human settlement counts.
+  add(`city-${c}`, `Name a city or town in ${the(name)}`, "ma eg dz tn".includes(c)
+    ? { where: `hint:Query hint:optimizer "None" . ?item wdt:P17 wd:${qid} . ?item wdt:P31/wdt:P279* wd:Q486972 .`, fallback: `?item wdt:P31 wd:Q515 ; wdt:P17 wd:${qid} .`, min: 5, limit: 8000, desc: true, check: { Q486972: "human settlement", ...placeCheck(qid, re) } }
+    : { where: `hint:Query hint:optimizer "None" . VALUES ?c { wd:Q515 wd:Q3957 wd:Q1549591 wd:Q1637706 wd:Q200250 wd:Q5119 wd:Q484170 wd:Q747074 wd:Q2074737 wd:Q262166 wd:Q42744322 wd:Q2039348 wd:Q493522 wd:Q70208 wd:Q1093829 wd:Q15127012 wd:Q3184121 wd:Q494721 wd:Q1059478 wd:Q13217644 wd:Q748149 wd:Q1500350 wd:Q7930989 wd:Q1906268 } ?item wdt:P31 ?c . ?item wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q515 ; wdt:P17 wd:${qid} .`, min: 10, limit: 8000, desc: true, check: { Q515: "^city$", ...placeCheck(qid, re) } });
+for (const [c, qid, name, , re] of pick("fr de it es uk us in br ma ca au ru"))
   add(`river-${c}`, `Name a river in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q4022 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q4022 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["river", "rio", "riviere", "fleuve", "oued", "fluss", "fiume"], check: { Q4022: "river", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("fr it es ch at us ca jp ma nz no in cn tr gr"))
+for (const [c, qid, name, , re] of pick("fr it es ch us jp ma nz"))
   add(`mount-${c}`, `Name a mountain in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q8502 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q8502 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["mount", "mont", "monte", "mountain", "pic", "pico", "jebel", "jbel", "djebel"], check: { Q8502: "mountain", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("gr it es jp id ph uk no se ca hr fr"))
-  add(`isle-${c}`, `Name an island of ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q23442 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q23442 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["island", "isle", "ile", "isla", "isola"], check: { Q23442: "island", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("fr de it es uk ie pt be pl at"))
+for (const [c, qid, name, , re] of pick("gr it es jp id uk"))
+  add(`isle-${c}`, `Name an island of ${the(name)}`, { excludeDesc: "country|sovereign state|archipelago|state of|constituent|prefecture|province|municipality|region of", where: `?item wdt:P31/wdt:P279* wd:Q23442 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q23442 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["island", "isle", "ile", "isla", "isola"], check: { Q23442: "island", ...placeCheck(qid, re) } });
+for (const [c, qid, name, , re] of pick("fr de it es uk pt"))
   add(`castle-${c}`, `Name a castle or palace in ${the(name)}`, { where: `VALUES ?cls { wd:Q23413 wd:Q16560 } ?item wdt:P31/wdt:P279* ?cls ; wdt:P17 wd:${qid} .`, fallback: `VALUES ?cls { wd:Q23413 wd:Q16560 } ?item wdt:P31 ?cls ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["castle", "chateau", "castillo", "castello", "schloss", "burg", "palace", "palais", "palacio", "palazzo"], check: { Q23413: "castle", Q16560: "palace", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("uk us fr de it es ca au jp in"))
+for (const [c, qid, name, , re] of pick("uk us fr de it"))
   add(`uni-${c}`, `Name a university in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q3918 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q3918 ; wdt:P17 wd:${qid} .`, min: 3, limit: 3000, desc: true, check: { Q3918: "university", ...placeCheck(qid, re) } });
 
 // Food, by country
-for (const [c, qid, , adj, re] of pick("fr it es jp in mx ma cn tr gr th lb kr eg de uk us br"))
+for (const [c, qid, , adj, re] of pick("fr it es jp in mx ma cn tr gr th lb"))
   add(`dish-${c}`, `Name a dish from ${adj} cuisine`, { where: `?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q746549 ; wdt:P495 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q746549 ; wdt:P495 wd:${qid} .`, min: 1, limit: 2000, desc: true, check: { Q746549: "dish", ...placeCheck(qid, re) } });
 
 // People, by country
 const people = [
-  ["fb", "footballer", "Q937857", "football player", 12, "fr de it es uk br ar ma pt nl be ng sn cm eg dz tn mx uy hr"],
-  ["wr", "writer", "Q36180", "writer", 20, "fr de it es uk us ru jp ie in br ar ma pl gr"],
-  ["pa", "painter", "Q1028181", "painter", 15, "fr de it es nl uk us ru be mx"],
-  ["si", "singer", "Q177220", "singer", 15, "fr us uk it es kr jp br eg ma lb ng"],
-  ["ac", "actor or actress", "Q33999", "actor", 20, "fr us uk it in jp kr es de eg tr mx"],
+  ["fb", "footballer", "Q937857", "football player", 6, "fr de it es uk br ar ma pt nl ng sn"],
+  ["wr", "writer", "Q36180", "writer", 8, "fr de it es uk us ru jp ie in"],
+  ["pa", "painter", "Q1028181", "painter", 6, "fr de it es nl uk us ru be mx"],
+  ["si", "singer", "Q177220", "singer", 6, "fr us uk it es kr br ma"],
+  ["ac", "actor or actress", "Q33999", "actor", 8, "fr us uk it in jp kr es"],
 ];
+// Dutch citizenship is usually recorded as the Kingdom of the Netherlands (Q29999)
 for (const [code, noun, occ, occRe, min, codes] of people)
   for (const [c, qid, , adj, re] of pick(codes))
-    add(`${code}-${c}`, `Name ${/^[AEIOU]/.test(adj) ? "an" : "a"} ${adj} ${noun}`, { where: `?item wdt:P106 wd:${occ} ; wdt:P27 wd:${qid} .`, min, limit: 3000, desc: true, check: { [occ]: occRe, ...placeCheck(qid, re) } });
+    add(`${code}-${c}`, `Name ${/^[AEIOU]/.test(adj) ? "an" : "a"} ${adj} ${noun}`, { where: c === "nl" ? `VALUES ?nat { wd:Q55 wd:Q29999 } ?item wdt:P106 wd:${occ} ; wdt:P27 ?nat .` : `?item wdt:P106 wd:${occ} ; wdt:P27 wd:${qid} .`, min, limit: 3000, desc: true, check: { [occ]: occRe, ...placeCheck(qid, re) } });
 
 // Football clubs, by country
-for (const [c, qid, name, , re] of pick("uk fr de it es pt nl br ar ma eg tr us jp be"))
-  add(`club-${c}`, `Name a football club from ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q476028 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q476028 ; wdt:P17 wd:${qid} .`, min: 3, limit: 3000, desc: true, check: { Q476028: "football club", ...placeCheck(qid, re) } });
+for (const [c, qid, name, , re] of pick("uk fr de it es pt nl br ar ma"))
+  add(`club-${c}`, `Name a football club from ${the(name)}`, { excludeLabel: "national|\\bU-?\\d\\d\\b|under-\\d\\d", excludeDesc: "national (association )?football team", where: `?item wdt:P31/wdt:P279* wd:Q476028 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q476028 ; wdt:P17 wd:${qid} .`, min: 3, limit: 3000, desc: true, check: { Q476028: "football club", ...placeCheck(qid, re) } });
 
 // ---------------------------------------------------------------- works by a creator
 const songs = [["Q1299", "The Beatles", "beatles"], ["Q15862", "Queen", "queen"], ["Q2831", "Michael Jackson", "michael jackson"], ["Q1744", "Madonna", "madonna"], ["Q26876", "Taylor Swift", "taylor swift"], ["Q36153", "Beyoncé", "beyonc"], ["Q33240", "Drake", "drake"], ["Q36844", "Rihanna", "rihanna"], ["Q47447", "Ed Sheeran", "ed sheeran"], ["Q23215", "Adele", "adele"], ["Q5608", "Eminem", "eminem"], ["Q303", "Elvis Presley", "elvis"], ["Q392", "Bob Dylan", "bob dylan"], ["Q5383", "David Bowie", "bowie"], ["Q11036", "The Rolling Stones", "rolling stones"], ["Q45188", "Coldplay", "coldplay"], ["Q15935", "Kanye West", "kanye|\\bye\\b"], ["Q19848", "Lady Gaga", "lady gaga"], ["Q185828", "Daft Punk", "daft punk"], ["Q1450", "Bruno Mars", "bruno mars"], ["Q2808", "Elton John", "elton john"], ["Q1203", "John Lennon", "lennon"], ["Q34424", "Shakira", "shakira"], ["Q11649", "Nirvana", "nirvana"], ["Q18233", "ABBA", "abba"]];
-for (const [qid, name, re] of songs)
+for (const [qid, name, re] of songs.slice(0, 20))
   add(`song-${qid}`, `Name a song by ${name}`, { where: `?item wdt:P175 wd:${qid} . VALUES ?t { wd:Q7366 wd:Q134556 wd:Q105543609 } ?item wdt:P31 ?t .`, min: 1, limit: 2000, check: { [qid]: re } });
 
 const films = [["Q8877", "Steven Spielberg", "spielberg"], ["Q25191", "Christopher Nolan", "nolan"], ["Q2001", "Stanley Kubrick", "kubrick"], ["Q7374", "Alfred Hitchcock", "hitchcock"], ["Q3772", "Quentin Tarantino", "tarantino"], ["Q41148", "Martin Scorsese", "scorsese"], ["Q55400", "Hayao Miyazaki", "miyazaki"], ["Q56005", "Ridley Scott", "ridley scott"], ["Q42574", "James Cameron", "james cameron"], ["Q56094", "Francis Ford Coppola", "coppola"], ["Q8006", "Akira Kurosawa", "kurosawa"], ["Q223687", "Wes Anderson", "wes anderson"], ["Q56008", "Tim Burton", "tim burton"], ["Q184903", "David Fincher", "fincher"], ["Q4465", "Peter Jackson", "peter jackson"], ["Q53001", "Jean-Luc Godard", "godard"], ["Q484779", "Luc Besson", "besson"], ["Q43203", "Clint Eastwood", "eastwood"], ["Q548823", "Denis Villeneuve", "villeneuve"], ["Q55171", "Pedro Almodóvar", "almod"]];
-for (const [qid, name, re] of films)
+for (const [qid, name, re] of films.slice(0, 20))
   add(`film-${qid}`, `Name a film directed by ${name}`, { where: `?item wdt:P57 wd:${qid} .`, min: 1, limit: 500, check: { [qid]: re } });
 
 const books = [["Q5686", "Charles Dickens", "dickens"], ["Q36322", "Jane Austen", "austen"], ["Q35064", "Agatha Christie", "christie"], ["Q39829", "Stephen King", "stephen king"], ["Q892", "J. R. R. Tolkien", "tolkien"], ["Q535", "Victor Hugo", "hugo"], ["Q33977", "Jules Verne", "verne"], ["Q38337", "Alexandre Dumas", "dumas"], ["Q7243", "Leo Tolstoy", "tolstoy"], ["Q991", "Fyodor Dostoevsky", "dosto"], ["Q3335", "George Orwell", "orwell"], ["Q23434", "Ernest Hemingway", "hemingway"], ["Q7245", "Mark Twain", "twain"], ["Q25161", "Roald Dahl", "dahl"], ["Q46248", "Terry Pratchett", "pratchett"], ["Q504", "Émile Zola", "zola"], ["Q9711", "Honoré de Balzac", "balzac"], ["Q34670", "Albert Camus", "camus"], ["Q905", "Franz Kafka", "kafka"], ["Q5878", "Gabriel García Márquez", "garc"]];
-for (const [qid, name, re] of books)
-  add(`book-${qid}`, `Name a book or story by ${name}`, { where: `?item wdt:P50 wd:${qid} .`, min: 1, limit: 800, check: { [qid]: re } });
+for (const [qid, name, re] of books.slice(0, 15))
+  add(`book-${qid}`, `Name a book or story by ${name}`, { excludeLabel: "bibliography|works of|letters of|collected|chapter|rozdzia|kapitel|chapitre|capítulo|/|^[IVXLC]+\\.?$|^\\d+\\.?$|^part [ivx\\d]+|^book [ivx\\d]+", excludeDesc: "chapter|section of|wikisource|version|edition|translation|letter", where: `?item wdt:P50 wd:${qid} .`, min: 1, limit: 800, check: { [qid]: re } });
 
 const paintings = [["Q5582", "Vincent van Gogh", "van gogh"], ["Q5593", "Pablo Picasso", "picasso"], ["Q296", "Claude Monet", "monet"], ["Q762", "Leonardo da Vinci", "leonardo"], ["Q5598", "Rembrandt", "rembrandt"], ["Q5577", "Salvador Dalí", "dal"], ["Q41264", "Johannes Vermeer", "vermeer"], ["Q42207", "Caravaggio", "caravaggio"], ["Q159758", "J. M. W. Turner", "turner"], ["Q34661", "Gustav Klimt", "klimt"], ["Q39931", "Pierre-Auguste Renoir", "renoir"], ["Q5432", "Francisco Goya", "goya"], ["Q7836", "René Magritte", "magritte"], ["Q5589", "Henri Matisse", "matisse"], ["Q5669", "Sandro Botticelli", "botticelli"]];
-for (const [qid, name, re] of paintings)
+for (const [qid, name, re] of paintings.slice(0, 10))
   add(`paint-${qid}`, `Name a painting by ${name}`, { where: `?item wdt:P170 wd:${qid} ; wdt:P31 wd:Q3305213 .`, min: 1, limit: 1500, check: { [qid]: re, Q3305213: "painting" } });
 
 const composers = [["Q254", "Mozart", "mozart"], ["Q255", "Beethoven", "beethoven"], ["Q1339", "J. S. Bach", "bach"], ["Q1268", "Chopin", "chopin"], ["Q7315", "Tchaikovsky", "tchaikovsky"], ["Q1340", "Vivaldi", "vivaldi"], ["Q7317", "Verdi", "verdi"], ["Q1511", "Wagner", "wagner"], ["Q7302", "Handel", "handel"], ["Q7311", "Puccini", "puccini"]];
-for (const [qid, name, re] of composers)
-  add(`comp-${qid}`, `Name a piece by ${name}`, { where: `?item wdt:P86 wd:${qid} .`, min: 1, limit: 2000, check: { [qid]: re } });
+for (const [qid, name, re] of composers.slice(0, 8))
+  add(`comp-${qid}`, `Name a piece by ${name}`, { excludeDesc: "film|movie|television|series|video game|documentary|episode|album|ballet company", where: `?item wdt:P86 wd:${qid} .`, min: 1, limit: 2000, check: { [qid]: re } });
 
 const makers = [["Q27586", "Ferrari", "ferrari"], ["Q40993", "Porsche", "porsche"], ["Q26678", "BMW", "bmw"], ["Q53268", "Toyota", "toyota"], ["Q246", "Volkswagen", "volkswagen"], ["Q44294", "Ford", "ford"], ["Q36008", "Mercedes-Benz", "mercedes"], ["Q35886", "Lamborghini", "lamborghini"], ["Q6686", "Renault", "renault"], ["Q6742", "Peugeot", "peugeot"]];
-for (const [qid, name, re] of makers)
-  add(`car-${qid}`, `Name a car model made by ${name}`, { where: `?item wdt:P176 wd:${qid} ; wdt:P31/wdt:P279* wd:Q3231690 .`, fallback: `?item wdt:P176 wd:${qid} ; wdt:P31 wd:Q3231690 .`, min: 1, limit: 1500, check: { [qid]: re, Q3231690: "automobile model|car model" } });
+for (const [qid, name, re] of makers.slice(0, 8))
+  add(`car-${qid}`, `Name a car model made by ${name}`, { excludeLabel: "engine|transmission|gearbox|platform", excludeDesc: "engine|transmission|gearbox|platform|chassis", where: `?item wdt:P176 wd:${qid} ; wdt:P31/wdt:P279* wd:Q3231690 .`, fallback: `?item wdt:P176 wd:${qid} ; wdt:P31 wd:Q3231690 .`, min: 1, limit: 1500, check: { [qid]: re, Q3231690: "automobile model|car model" } });
 
 const clubs = [["Q8682", "Real Madrid", "real madrid"], ["Q7156", "FC Barcelona", "barcelona"], ["Q18656", "Manchester United", "manchester united"], ["Q1130849", "Liverpool", "liverpool"], ["Q9617", "Arsenal", "arsenal"], ["Q9616", "Chelsea", "chelsea"], ["Q1422", "Juventus", "juventus"], ["Q1543", "AC Milan", "milan"], ["Q631", "Inter Milan", "inter"], ["Q15789", "Bayern Munich", "bayern"], ["Q483020", "Paris Saint-Germain", "paris saint"], ["Q81888", "Ajax", "ajax"], ["Q50602", "Manchester City", "manchester city"], ["Q18741", "Tottenham Hotspur", "tottenham"], ["Q41420", "Borussia Dortmund", "dortmund"], ["Q8701", "Atlético Madrid", "atl.tico"], ["Q132885", "Olympique de Marseille", "marseille"], ["Q131499", "Benfica", "benfica"], ["Q128446", "FC Porto", "porto"], ["Q19593", "Celtic", "celtic"]];
-for (const [qid, name, re] of clubs)
+for (const [qid, name, re] of clubs.slice(0, 15))
   add(`team-${qid}`, `Name a footballer who has played for ${name}`, { where: `?item wdt:P54 wd:${qid} ; wdt:P106 wd:Q937857 .`, min: 3, limit: 4000, desc: true, check: { [qid]: re, Q937857: "football player" } });
 
 const worlds = [["Q886", "The Simpsons", "simpsons", "P1441"], ["Q23572", "Game of Thrones", "game of thrones", "P1441"], ["Q79784", "Friends", "friends", "P1441"], ["Q81738", "Middle-earth (Tolkien)", "tolkien|middle.earth", "P1080"], ["Q931597", "the Marvel universe", "marvel", "P1080"], ["Q1152150", "the DC universe", "dc universe", "P1080"], ["Q8337", "Harry Potter", "harry potter", "P1441"], ["Q5410773", "the Harry Potter world", "harry potter|wizarding", "P1080"], ["Q4803535", "the Mario games", "mario", "P1080"], ["Q12393", "The Legend of Zelda", "zelda", "P1080"], ["Q28667972", "One Piece", "one piece", "P1441"], ["Q26971382", "Naruto", "naruto", "P1441"], ["Q2020", "Dragon Ball", "dragon ball", "P1441"], ["Q23831", "The Office (US)", "office", "P1441"], ["Q1079", "Breaking Bad", "breaking bad", "P1441"]];
-for (const [qid, name, re, prop] of worlds)
+for (const [qid, name, re, prop] of worlds.slice(0, 15))
   add(`char-${qid}`, `Name a character from ${name}`, { where: `?item (wdt:P1441|wdt:P1080|wdt:P8345) wd:${qid} ; wdt:P31/wdt:P279* wd:Q95074 .`, fallback: `?item (wdt:P1441|wdt:P1080|wdt:P8345) wd:${qid} .`, min: 1, limit: 3000, check: { [qid]: re, Q95074: "character" } });
 
 // ---------------------------------------------------------------- single categories
 const single = [
-  ["volcano", "Name a volcano", "?item wdt:P31/wdt:P279* wd:Q8072 .", 5, { Q8072: "volcano" }, ["mount", "volcano", "volcan"]],
-  ["desert", "Name a desert", "?item wdt:P31/wdt:P279* wd:Q8514 .", 4, { Q8514: "desert" }, ["desert"]],
-  ["sea", "Name a sea or ocean", "VALUES ?c { wd:Q165 wd:Q9430 } ?item wdt:P31/wdt:P279* ?c .", 6, { Q165: "sea", Q9430: "ocean" }, ["sea", "ocean", "mer", "mar"]],
-  ["lake", "Name a lake", "?item wdt:P31/wdt:P279* wd:Q23397 .", 12, { Q23397: "lake" }, ["lake", "lac", "lago", "loch"]],
-  ["island", "Name an island", "?item wdt:P31/wdt:P279* wd:Q23442 .", 20, { Q23442: "island" }, ["island", "isle", "ile", "isla"]],
-  ["waterfall", "Name a waterfall", "?item wdt:P31/wdt:P279* wd:Q34038 .", 4, { Q34038: "waterfall" }, ["falls", "waterfall", "chutes", "cascade"]],
-  ["glacier", "Name a glacier", "?item wdt:P31/wdt:P279* wd:Q35666 .", 4, { Q35666: "glacier" }, ["glacier"]],
-  ["cave", "Name a cave", "?item wdt:P31/wdt:P279* wd:Q35509 .", 5, { Q35509: "cave" }, ["cave", "grotte", "cueva"]],
-  ["natpark", "Name a national park", "?item wdt:P31/wdt:P279* wd:Q46169 .", 10, { Q46169: "national park" }, ["national park", "parc national", "parque nacional"]],
-  ["skyscraper", "Name a skyscraper", "?item wdt:P31/wdt:P279* wd:Q11303 .", 10, { Q11303: "skyscraper" }, ["tower"]],
-  ["stadium", "Name a stadium", "?item wdt:P31/wdt:P279* wd:Q483110 .", 15, { Q483110: "stadium" }, ["stadium", "stade", "estadio", "stadio"]],
-  ["museum", "Name a museum", "?item wdt:P31/wdt:P279* wd:Q33506 .", 20, { Q33506: "museum" }, ["museum", "musee", "museo"]],
-  ["opera", "Name an opera", "?item wdt:P31 wd:Q1344 .", 8, { Q1344: "opera" }, []],
-  ["musical", "Name a stage musical", "?item wdt:P31/wdt:P279* wd:Q2743 .", 6, { Q2743: "musical" }, []],
-  ["vgame", "Name a video game", "?item wdt:P31 wd:Q7889 .", 30, { Q7889: "video game" }, []],
-  ["console", "Name a video game console", "?item wdt:P31/wdt:P279* wd:Q8076 .", 6, { Q8076: "video game console" }, []],
-  ["nintendo", "Name a Nintendo game", "?item wdt:P31 wd:Q7889 ; wdt:P123 wd:Q8093 .", 5, { Q7889: "video game", Q8093: "nintendo" }, []],
-  ["band", "Name a band", "?item wdt:P31/wdt:P279* wd:Q215380 .", 40, { Q215380: "musical group|band" }, []],
-  ["rapper", "Name a rapper", "?item wdt:P106 wd:Q2252262 .", 25, { Q2252262: "rapper" }, []],
-  ["language", "Name a language", "?item wdt:P31/wdt:P279* wd:Q34770 .", 30, { Q34770: "language" }, ["language", "langue"]],
-  ["script", "Name a writing system or alphabet", "?item wdt:P31/wdt:P279* wd:Q8192 .", 10, { Q8192: "writing system" }, ["alphabet", "script"]],
-  ["philos", "Name a philosopher", "?item wdt:P106 wd:Q4964182 .", 40, { Q4964182: "philosopher" }, []],
-  ["explorer", "Name an explorer", "?item wdt:P106 wd:Q11900058 .", 20, { Q11900058: "explorer" }, []],
-  ["astronaut", "Name an astronaut", "?item wdt:P106 wd:Q11631 .", 10, { Q11631: "astronaut" }, []],
-  ["architect", "Name an architect", "?item wdt:P106 wd:Q42973 .", 25, { Q42973: "architect" }, []],
-  ["chef", "Name a chef", "?item wdt:P106 wd:Q3499072 .", 8, { Q3499072: "chef" }, []],
-  ["designer", "Name a fashion designer", "?item wdt:P106 wd:Q3501317 .", 12, { Q3501317: "fashion designer" }, []],
-  ["chess", "Name a chess player", "?item wdt:P106 wd:Q10873124 .", 12, { Q10873124: "chess player" }, []],
-  ["boxer", "Name a boxer", "?item wdt:P106 wd:Q11338576 .", 12, { Q11338576: "boxer" }, []],
-  ["cyclist", "Name a cyclist", "?item wdt:P106 wd:Q2309784 .", 15, { Q2309784: "cyclist" }, []],
-  ["bball", "Name a basketball player", "?item wdt:P106 wd:Q3665646 .", 15, { Q3665646: "basketball player" }, []],
+  ["volcano", "Name a volcano", "?item wdt:P31/wdt:P279* wd:Q8072 .", 2, { Q8072: "volcano" }, ["mount", "volcano", "volcan"]],
+  ["desert", "Name a desert", "?item wdt:P31/wdt:P279* wd:Q8514 .", 2, { Q8514: "desert" }, ["desert"]],
+  ["sea", "Name a sea or ocean", "VALUES ?c { wd:Q165 wd:Q9430 } ?item wdt:P31/wdt:P279* ?c .", 3, { Q165: "sea", Q9430: "ocean" }, ["sea", "ocean", "mer", "mar"]],
+  ["lake", "Name a lake", "?item wdt:P31/wdt:P279* wd:Q23397 .", 6, { Q23397: "lake" }, ["lake", "lac", "lago", "loch"]],
+  ["island", "Name an island", "?item wdt:P31/wdt:P279* wd:Q23442 .", 10, { Q23442: "island" }, ["island", "isle", "ile", "isla"]],
+  ["waterfall", "Name a waterfall", "?item wdt:P31/wdt:P279* wd:Q34038 .", 2, { Q34038: "waterfall" }, ["falls", "waterfall", "chutes", "cascade"]],
+  ["glacier", "Name a glacier", "?item wdt:P31/wdt:P279* wd:Q35666 .", 2, { Q35666: "glacier" }, ["glacier"]],
+  ["cave", "Name a cave", "?item wdt:P31/wdt:P279* wd:Q35509 .", 2, { Q35509: "cave" }, ["cave", "grotte", "cueva"]],
+  ["natpark", "Name a national park", "?item wdt:P31/wdt:P279* wd:Q46169 .", 5, { Q46169: "national park" }, ["national park", "parc national", "parque nacional"]],
+  ["skyscraper", "Name a skyscraper", "?item wdt:P31/wdt:P279* wd:Q11303 .", 5, { Q11303: "skyscraper" }, ["tower"]],
+  ["stadium", "Name a stadium", "?item wdt:P31/wdt:P279* wd:Q483110 .", 8, { Q483110: "stadium" }, ["stadium", "stade", "estadio", "stadio"]],
+  ["museum", "Name a museum", "?item wdt:P31/wdt:P279* wd:Q33506 .", 10, { Q33506: "museum" }, ["museum", "musee", "museo"]],
+  ["opera", "Name an opera", "{ ?item wdt:P31 wd:Q1344 } UNION { ?item wdt:P136 wd:Q1344 ; wdt:P31/wdt:P279? wd:Q105543609 }", 4, { Q1344: "opera" }, []],
+  ["musical", "Name a stage musical", "?item wdt:P31/wdt:P279?/wdt:P279? wd:Q2743 .", 3, { Q2743: "musical" }, []],
+  ["vgame", "Name a video game", "?item wdt:P31 wd:Q7889 .", 15, { Q7889: "video game" }, []],
+  ["console", "Name a video game console", "hint:Query hint:optimizer \"None\" . ?sub wdt:P279* wd:Q8076 . ?item wdt:P31 ?sub .", 3, { Q8076: "video game console" }, []],
+  ["nintendo", "Name a Nintendo game", "?item wdt:P31 wd:Q7889 ; wdt:P123 wd:Q8093 .", 2, { Q7889: "video game", Q8093: "nintendo" }, []],
+  ["band", "Name a band", "?item wdt:P31/wdt:P279* wd:Q215380 .", 20, { Q215380: "musical group|band" }, []],
+  ["rapper", "Name a rapper", "?item wdt:P106 wd:Q2252262 .", 12, { Q2252262: "rapper" }, []],
+  ["language", "Name a language", "?item wdt:P31/wdt:P279* wd:Q34770 .", 15, { Q34770: "language" }, ["language", "langue"]],
+  ["script", "Name a writing system or alphabet", "?item wdt:P31/wdt:P279* wd:Q8192 .", 5, { Q8192: "writing system" }, ["alphabet", "script"]],
+  ["philos", "Name a philosopher", "?item wdt:P106 wd:Q4964182 .", 20, { Q4964182: "philosopher" }, []],
+  ["explorer", "Name an explorer", "?item wdt:P106 wd:Q11900058 .", 10, { Q11900058: "explorer" }, []],
+  ["astronaut", "Name an astronaut", "?item wdt:P106 wd:Q11631 .", 5, { Q11631: "astronaut" }, []],
+  ["architect", "Name an architect", "?item wdt:P106 wd:Q42973 .", 12, { Q42973: "architect" }, []],
+  ["chef", "Name a chef", "?item wdt:P106 wd:Q3499072 .", 4, { Q3499072: "chef" }, []],
+  ["designer", "Name a fashion designer", "?item wdt:P106 wd:Q3501317 .", 6, { Q3501317: "fashion designer" }, []],
+  ["chess", "Name a chess player", "?item wdt:P106 wd:Q10873124 .", 6, { Q10873124: "chess player" }, []],
+  ["boxer", "Name a boxer", "?item wdt:P106 wd:Q11338576 .", 6, { Q11338576: "boxer" }, []],
+  ["cyclist", "Name a cyclist", "?item wdt:P106 wd:Q2309784 .", 8, { Q2309784: "cyclist" }, []],
+  ["bball", "Name a basketball player", "?item wdt:P106 wd:Q3665646 .", 8, { Q3665646: "basketball player" }, []],
   ["racer", "Name a Formula One driver", "?item wdt:P106 wd:Q10841764 .", 2, { Q10841764: "formula one driver" }, []],
-  ["golfer", "Name a golfer", "?item wdt:P106 wd:Q11303721 .", 12, { Q11303721: "golfer" }, []],
-  ["swimmer", "Name a swimmer", "?item wdt:P106 wd:Q10843402 .", 15, { Q10843402: "swimmer" }, []],
-  ["athlete", "Name a track and field athlete", "?item wdt:P106 wd:Q11513337 .", 20, { Q11513337: "athletics|track" }, []],
-  ["cricketer", "Name a cricketer", "?item wdt:P106 wd:Q12299841 .", 10, { Q12299841: "cricketer" }, []],
-  ["rugby", "Name a rugby player", "?item wdt:P106 wd:Q14089670 .", 8, { Q14089670: "rugby" }, []],
-  ["keeper", "Name a football goalkeeper", "?item wdt:P413 wd:Q201330 .", 12, { Q201330: "goalkeeper" }, []],
-  ["ballondor", "Name a Ballon d'Or winner", "?item wdt:P166 wd:Q166177 .", 1, { Q166177: "ballon d" }, []],
-  ["nob-phys", "Name a Nobel Prize in Physics winner", "?item wdt:P166 wd:Q38104 .", 1, { Q38104: "nobel prize in physics" }, []],
-  ["nob-lit", "Name a Nobel Prize in Literature winner", "?item wdt:P166 wd:Q37922 .", 1, { Q37922: "nobel prize in literature" }, []],
-  ["nob-peace", "Name a Nobel Peace Prize winner", "?item wdt:P166 wd:Q35637 .", 1, { Q35637: "nobel peace prize" }, []],
-  ["nob-chem", "Name a Nobel Prize in Chemistry winner", "?item wdt:P166 wd:Q44585 .", 1, { Q44585: "nobel prize in chemistry" }, []],
-  ["nob-med", "Name a Nobel Prize in Medicine winner", "?item wdt:P166 wd:Q80061 .", 1, { Q80061: "physiology or medicine" }, []],
-  ["nob-econ", "Name a Nobel Prize in Economics winner", "?item wdt:P166 wd:Q47170 .", 1, { Q47170: "economic" }, []],
-  ["oscar-film", "Name a Best Picture Oscar winner", "?item wdt:P166 wd:Q102427 .", 1, { Q102427: "best picture" }, []],
-  ["oscar-actor", "Name a Best Actor Oscar winner", "?item wdt:P166 wd:Q103916 .", 1, { Q103916: "best actor" }, []],
-  ["constell", "Name a constellation", "?item wdt:P31 wd:Q8928 .", 1, { Q8928: "constellation" }, []],
-  ["star", "Name a star (in the sky)", "?item wdt:P31/wdt:P279* wd:Q523 .", 25, { Q523: "^star$" }, []],
-  ["galaxy", "Name a galaxy", "?item wdt:P31/wdt:P279* wd:Q318 .", 10, { Q318: "galaxy" }, ["galaxy"]],
-  ["dance", "Name a dance", "?item wdt:P31/wdt:P279* wd:Q11639 .", 8, { Q11639: "dance" }, []],
-  ["martial", "Name a martial art", "?item wdt:P31/wdt:P279* wd:Q11417 .", 5, { Q11417: "martial art" }, []],
-  ["spice", "Name a spice", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q42527 .", 5, { Q42527: "spice" }, []],
-  ["herb", "Name a herb", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q207123 .", 5, { Q207123: "herb" }, []],
-  ["sauce", "Name a sauce", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q178359 .", 3, { Q178359: "sauce" }, ["sauce"]],
-  ["soup", "Name a soup", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q41415 .", 3, { Q41415: "soup" }, ["soup"]],
+  ["golfer", "Name a golfer", "?item wdt:P106 wd:Q11303721 .", 6, { Q11303721: "golfer" }, []],
+  ["swimmer", "Name a swimmer", "?item wdt:P106 wd:Q10843402 .", 8, { Q10843402: "swimmer" }, []],
+  ["athlete", "Name a track and field athlete", "?item wdt:P106 wd:Q11513337 .", 10, { Q11513337: "athletics|track" }, []],
+  ["cricketer", "Name a cricketer", "?item wdt:P106 wd:Q12299841 .", 5, { Q12299841: "cricketer" }, []],
+  ["rugby", "Name a rugby player", "?item wdt:P106 wd:Q14089670 .", 4, { Q14089670: "rugby" }, []],
+  ["keeper", "Name a football goalkeeper", "?item wdt:P413 wd:Q201330 .", 6, { Q201330: "goalkeeper" }, []],
+  ["ballondor", "Name a Ballon d'Or winner", "?item wdt:P166 wd:Q166177 .", 2, { Q166177: "ballon d" }, []],
+  ["nob-phys", "Name a Nobel Prize in Physics winner", "?item wdt:P166 wd:Q38104 .", 2, { Q38104: "nobel prize in physics" }, []],
+  ["nob-lit", "Name a Nobel Prize in Literature winner", "?item wdt:P166 wd:Q37922 .", 2, { Q37922: "nobel prize in literature" }, []],
+  ["nob-peace", "Name a Nobel Peace Prize winner", "?item wdt:P166 wd:Q35637 .", 2, { Q35637: "nobel peace prize" }, []],
+  ["nob-chem", "Name a Nobel Prize in Chemistry winner", "?item wdt:P166 wd:Q44585 .", 2, { Q44585: "nobel prize in chemistry" }, []],
+  ["nob-med", "Name a Nobel Prize in Medicine winner", "?item wdt:P166 wd:Q80061 .", 2, { Q80061: "physiology or medicine" }, []],
+  ["nob-econ", "Name a Nobel Prize in Economics winner", "?item wdt:P166 wd:Q47170 .", 2, { Q47170: "economic" }, []],
+  ["oscar-film", "Name a Best Picture Oscar winner", "?item wdt:P166 wd:Q102427 ; wdt:P31/wdt:P279? wd:Q11424 .", 2, { Q102427: "best picture" }, []],
+  ["oscar-actor", "Name a Best Actor Oscar winner", "?item wdt:P166 wd:Q103916 ; wdt:P31 wd:Q5 .", 2, { Q103916: "best actor" }, []],
+  ["constell", "Name a constellation", "?item wdt:P31 wd:Q8928 .", 2, { Q8928: "constellation" }, []],
+  ["dance", "Name a dance", "?item (wdt:P31|wdt:P279)/wdt:P279?/wdt:P279? wd:Q11639 .", 4, { Q11639: "dance" }, []],
+  ["martial", "Name a martial art", "?item (wdt:P31|wdt:P279)/wdt:P279?/wdt:P279? wd:Q11417 .", 2, { Q11417: "martial art" }, []],
+  ["spice", "Name a spice", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q42527 .", 2, { Q42527: "spice" }, []],
+  ["sauce", "Name a sauce", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q178359 .", 2, { Q178359: "sauce" }, ["sauce"]],
+  ["soup", "Name a soup", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q41415 .", 2, { Q41415: "soup" }, ["soup"]],
   ["salad", "Name a salad", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q9266 .", 2, { Q9266: "salad" }, ["salad"]],
   ["sausage", "Name a type of sausage", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q131419 .", 2, { Q131419: "sausage" }, ["sausage"]],
-  ["cake", "Name a cake", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q13276 .", 3, { Q13276: "cake" }, ["cake"]],
+  ["cake", "Name a cake", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q13276 .", 2, { Q13276: "cake" }, ["cake"]],
   ["tea", "Name a type of tea", "?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q6097 .", 2, { Q6097: "^tea$" }, ["tea"]],
-  ["grape", "Name a grape variety", "?item wdt:P31/wdt:P279* wd:Q10978 .", 3, { Q10978: "grape" }, []],
+  ["grape", "Name a grape variety", "?item (wdt:P31|wdt:P279)/wdt:P279?/wdt:P279? wd:Q10978 .", 2, { Q10978: "grape" }, []],
   ["catbreed", "Name a cat breed", "?item wdt:P31 wd:Q43577 .", 2, { Q43577: "cat breed" }, []],
-  ["horse", "Name a horse breed", "?item wdt:P31 wd:Q1160573 .", 3, { Q1160573: "horse breed" }, []],
-  ["font", "Name a typeface (font)", "?item wdt:P31/wdt:P279* wd:Q17451 .", 3, { Q17451: "typeface" }, []],
+  ["horse", "Name a horse breed", "?item wdt:P31 wd:Q1160573 .", 2, { Q1160573: "horse breed" }, []],
+  ["font", "Name a typeface (font)", "?item wdt:P31/wdt:P279* wd:Q17451 .", 2, { Q17451: "typeface" }, []],
   ["boeing", "Name an aircraft made by Boeing", "?item wdt:P176 wd:Q66 ; wdt:P31/wdt:P279* wd:Q15056993 .", 2, { Q66: "boeing", Q15056993: "aircraft" }, []],
-  ["airline", "Name an airline", "?item wdt:P31/wdt:P279* wd:Q46970 .", 12, { Q46970: "airline" }, []],
-  ["airport", "Name an airport", "?item wdt:P31/wdt:P279* wd:Q1248784 .", 20, { Q1248784: "airport" }, ["airport", "aeroport"]],
-  ["sitcom", "Name a sitcom", "?item wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P136 wd:Q170238 .", 6, { Q5398426: "television series", Q170238: "sitcom" }, []],
-  ["anime", "Name an anime series", "?item wdt:P31/wdt:P279* wd:Q63952888 .", 8, { Q63952888: "anime" }, []],
-  ["dino", "Name a dinosaur", "?item wdt:P171+ wd:Q430 ; wdt:P105 wd:Q34740 .", 5, { Q430: "dinosaur", Q34740: "genus" }, []],
-  ["shark", "Name a kind of shark", "?item wdt:P171+ wd:Q7372 ; wdt:P105 wd:Q7432 .", 3, { Q7372: "shark", Q7432: "species" }, []],
-  ["snake", "Name a kind of snake", "?item wdt:P171+ wd:Q2102 ; wdt:P105 wd:Q7432 .", 6, { Q2102: "snake|serpentes", Q7432: "species" }, []],
-  ["catfam", "Name a wild cat species", "?item wdt:P171+ wd:Q25265 ; wdt:P105 wd:Q7432 .", 3, { Q25265: "felidae", Q7432: "species" }, []],
-  ["monkey", "Name a primate", "?item wdt:P171+ wd:Q7380 ; wdt:P105 wd:Q7432 .", 10, { Q7380: "primate", Q7432: "species" }, []],
-  ["insect", "Name an insect", "?item wdt:P171+ wd:Q1390 ; wdt:P105 wd:Q7432 .", 25, { Q1390: "insect", Q7432: "species" }, []],
-  ["fish", "Name a fish", "?item wdt:P171+ wd:Q152 ; wdt:P105 wd:Q7432 .", 25, { Q152: "fish", Q7432: "species" }, []],
-  ["capital", "Name a capital city", "?item wdt:P31/wdt:P279* wd:Q5119 .", 20, { Q5119: "capital" }, []],
-  ["empire", "Name an empire", "?item wdt:P31/wdt:P279* wd:Q48349 .", 15, { Q48349: "empire" }, ["empire"]],
-  ["battle", "Name a famous battle", "?item wdt:P31/wdt:P279* wd:Q178561 .", 25, { Q178561: "battle" }, ["battle", "bataille"]],
-  ["unesco", "Name a UNESCO World Heritage Site", "?item wdt:P1435 wd:Q9259 .", 25, { Q9259: "world heritage" }, []],
+  ["airline", "Name an airline", "?item wdt:P31/wdt:P279* wd:Q46970 .", 6, { Q46970: "airline" }, []],
+  ["airport", "Name an airport", "?item wdt:P31/wdt:P279* wd:Q1248784 .", 10, { Q1248784: "airport" }, ["airport", "aeroport"]],
+  ["sitcom", "Name a sitcom", "?item wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P136 wd:Q170238 .", 3, { Q5398426: "television series", Q170238: "sitcom" }, []],
+  ["anime", "Name an anime series", "?item wdt:P31/wdt:P279* wd:Q63952888 .", 4, { Q63952888: "anime" }, []],
+  ["dino", "Name a dinosaur", "hint:Query hint:optimizer \"None\" . ?item wdt:P171+ wd:Q430 ; wdt:P105 wd:Q34740 .", 2, { Q430: "dinosaur", Q34740: "genus" }, []],
+  ["shark", "Name a kind of shark", "?item wdt:P171+ wd:Q7372 ; wdt:P105 wd:Q7432 .", 2, { Q7372: "shark", Q7432: "species" }, []],
+  ["snake", "Name a kind of snake", "?item wdt:P171+ wd:Q25537662 ; wdt:P105 wd:Q7432 .", 3, { Q25537662: "snake|serpentes", Q7432: "species" }, []],
+  ["catfam", "Name a wild cat species", "?item wdt:P171+ wd:Q25265 ; wdt:P105 wd:Q7432 .", 2, { Q25265: "felidae", Q7432: "species" }, []],
+  ["monkey", "Name a primate", "?item wdt:P171+ wd:Q7380 ; wdt:P105 wd:Q7432 .", 5, { Q7380: "primate", Q7432: "species" }, []],
+  ["fish", "Name a fish", "hint:Query hint:optimizer \"None\" . VALUES ?grp { wd:Q127282 wd:Q25371 } ?item wdt:P171+ ?grp ; wdt:P105 wd:Q7432 .", 12, { Q127282: "actinopterygii|ray-finned", Q25371: "chondrichthyes|cartilaginous", Q7432: "species" }, []],
+  ["capital", "Name a capital city", "?item wdt:P31/wdt:P279* wd:Q5119 .", 10, { Q5119: "capital" }, []],
+  ["empire", "Name an empire", "?item wdt:P31/wdt:P279?/wdt:P279? wd:Q48349 .", 8, { Q48349: "empire" }, ["empire"]],
+  ["battle", "Name a famous battle", "?item wdt:P31/wdt:P279* wd:Q178561 .", 12, { Q178561: "battle" }, ["battle", "bataille"]],
+  ["unesco", "Name a UNESCO World Heritage Site", "?item wdt:P1435 wd:Q9259 .", 12, { Q9259: "world heritage" }, []],
 ];
+// extra filters for classes that also hold things that don't fit the question
+const FILTERS = {
+  dino: { excludeDesc: "bird|pigeon|dove|avian|aves" }, monkey: { excludeLabel: "^h\\. |^homo |\\bman$|^human$", excludeDesc: "human|hominin|hominid|homo " }, island: { excludeDesc: "country|sovereign state|archipelago" },
+  language: { excludeLabel: ":", excludeDesc: "programming|markup|computer|query|style sheet" },
+  script: { excludeLabel: "radical|ideograph|^u\\+", excludeDesc: "character|font|typeface|glyph|radical|unicode" },
+  sea: { excludeDesc: "former|prehistoric|ancient sea|paleo" }, glacier: { excludeDesc: "mountain|peak|summit" },
+};
 for (const [code, q, where, min, check, strip] of single)
-  add(`w-${code}`, q, { where, min, limit: 5000, desc: true, strip, check });
+  add(`w-${code}`, q, { where, min, limit: 10000, desc: true, strip, check, ...(FILTERS[code] || {}) });
+
+
+// ---------------------------------------------------------------- animal and plant groups (Wikidata taxonomy)
+// [code, question, taxon ids, label check, min sitelinks, ranks]
+const SP = "wd:Q7432", GE = "wd:Q34740";
+const taxa = [
+  ["owl", "Name an owl species", ["Q25222"], "strigiformes|owl", 2, [SP]],
+  ["raptor", "Name a bird of prey (eagle, hawk, kite, vulture, falcon…)", ["Q21736", "Q25370"], "accipitriformes|falconiformes", 3, [SP]],
+  ["parrot", "Name a parrot species (macaw, cockatoo, parakeet…)", ["Q31431"], "psittaciformes|parrot", 3, [SP]],
+  ["duck", "Name a duck, goose or swan species", ["Q21651"], "anseriformes", 3, [SP]],
+  ["penguin", "Name a penguin species", ["Q9147"], "spheniscidae|penguin", 1, [SP]],
+  ["gamebird", "Name a pheasant, grouse, partridge or other gamebird", ["Q21659"], "galliformes", 3, [SP]],
+  ["rodent", "Name a rodent species", ["Q10850"], "rodent", 4, [SP]],
+  ["bat", "Name a bat species", ["Q28425"], "bat|chiroptera", 3, [SP]],
+  ["marsup", "Name a marsupial (kangaroo, koala, possum…)", ["Q25336"], "marsupial", 3, [SP]],
+  ["canid", "Name a wolf, fox, jackal or other wild dog", ["Q25324"], "canidae", 1, [SP]],
+  ["deer", "Name a deer species", ["Q23390"], "cervidae|deer", 2, [SP]],
+  ["mustelid", "Name a weasel, otter, badger or other mustelid", ["Q25437"], "mustelidae", 2, [SP]],
+  ["bovid", "Name an antelope, gazelle, wild goat or other bovid", ["Q25497"], "bovidae", 3, [SP]],
+  ["butterfly", "Name a butterfly species", ["Q756153"], "papilionoidea|butterfl", 4, [SP]],
+  ["dragonfly", "Name a dragonfly or damselfly species", ["Q25375"], "odonata", 3, [SP]],
+  ["ant", "Name an ant species", ["Q7386"], "^ant$|formicidae", 3, [SP]],
+  ["bee", "Name a bee species", ["Q756082"], "apidae|bee", 3, [SP]],
+  ["spider", "Name a spider species", ["Q1357"], "spider|araneae", 3, [SP]],
+  ["frog", "Name a frog or toad species", ["Q53636"], "anura|frog", 3, [SP]],
+  ["newt", "Name a salamander or newt species", ["Q53663"], "caudata|salamander", 2, [SP]],
+  ["turtle", "Name a turtle or tortoise species", ["Q223044"], "turtle|testudines", 3, [SP]],
+  ["croc", "Name a crocodile, alligator or caiman species", ["Q25363"], "crocodilia", 1, [SP]],
+  ["cephalo", "Name an octopus, squid or other cephalopod", ["Q128257"], "cephalopod", 3, [SP]],
+  ["crust", "Name a crab, lobster, shrimp or other crustacean", ["Q25364"], "crustacea", 4, [SP]],
+  ["cactus", "Name a cactus", ["Q14560"], "cactaceae|cactus", 3, [SP, GE]],
+  ["palm", "Name a palm tree", ["Q14080"], "arecaceae|palm", 3, [SP, GE]],
+  ["orchid", "Name an orchid", ["Q25308"], "orchidaceae|orchid", 4, [SP, GE]],
+  ["oak", "Name an oak species", ["Q12004"], "quercus|oak", 2, [SP]],
+  ["mushroom", "Name a mushroom species", ["Q27720"], "agaricomycetes", 4, [SP]],
+  ["ptero", "Name a pterosaur", ["Q179204"], "pterosaur", 2, [GE]],
+];
+for (const [code, q, ids, re, min, ranks] of taxa)
+  add(`tx-${code}`, q, {
+    where: `hint:Query hint:optimizer "None" . VALUES ?grp { ${ids.map((i) => "wd:" + i).join(" ")} } VALUES ?rank { ${ranks.join(" ")} } ?item wdt:P171+ ?grp ; wdt:P105 ?rank .`,
+    min, limit: 8000, desc: true, check: Object.fromEntries(ids.map((i) => [i, re])),
+  });
+
+// ---------------------------------------------------------------- wildlife by region (GBIF)
+// Every species seen in the wild there: research-grade iNaturalist records on GBIF (the global
+// biodiversity database), matched to Wikidata for names in every language and familiarity (sitelinks).
+const REGIONS = {
+  weu: ["Western Europe", "FR BE NL LU DE CH AT LI MC"], brit: ["Britain and Ireland", "GB IE"], fr: ["France", "FR"],
+  iber: ["Spain and Portugal", "ES PT"], ital: ["Italy", "IT"], scan: ["Scandinavia", "NO SE DK FI IS"],
+  nafr: ["North Africa", "MA DZ TN LY EG"], ma: ["Morocco", "MA"], eafr: ["East Africa", "KE TZ UG RW ET"],
+  safr: ["Southern Africa", "ZA NA BW ZW MZ"], mide: ["the Middle East", "SA AE OM YE JO IL LB SY IQ KW QA BH"],
+  in: ["India", "IN"], jp: ["Japan", "JP"], au: ["Australia", "AU"], nz: ["New Zealand", "NZ"],
+  na: ["North America (US and Canada)", "US CA"], br: ["Brazil", "BR"], mx: ["Mexico", "MX"],
+};
+// [code, noun, GBIF taxon key(s), minimum observations in the region, regions]
+// (reptiles: GBIF files them under Squamata, Testudines and Crocodylia)
+const WILD = [
+  ["mam", "a mammal", 359, 2, "weu brit fr iber ital scan nafr ma eafr safr mide in jp au na br"],
+  ["bird", "a bird", 212, 3, "weu brit fr iber scan nafr ma eafr safr mide in jp au nz na br"],
+  ["rept", "a reptile", [11592253, 11418114, 11493978], 2, "weu iber nafr eafr safr in au na br mx"],
+  ["amph", "a frog, toad, newt or other amphibian", 131, 2, "weu iber na br au"],
+  ["lep", "a butterfly or moth", 797, 3, "weu brit fr iber na"],
+  ["fungi", "a mushroom or other fungus", 5, 3, "weu brit"],
+  ["orch", "an orchid", 7689, 3, "weu au"],
+];
+for (const [code, noun, taxonKey, minCount, regions] of WILD)
+  for (const r of regions.split(" ")) {
+    const [name, countries] = REGIONS[r];
+    add(`nat-${code}-${r}`, `Name ${noun} found in ${name}`, { kind: "gbif", taxonKey, countries: countries.split(" "), minCount, min: 1, limit: 8000, desc: true, check: {} });
+  }
 
 // ---------------------------------------------------------------- dictionary prompts
 const rhymes = "moon light cake day ring ice rain blue dog star gold bear fun tree red cool time door house fish book heart bell coat nose hand love sock";
-for (const w of rhymes.split(" ")) out.push({ id: `rhyme-${w}`, q: `Name a word that rhymes with '${w}'`, src: { kind: "words", rhymeWith: w, exclude: [w] } });
+for (const w of rhymes.split(" ").slice(0, 10)) out.push({ id: `rhyme-${w}`, q: `Name a word that rhymes with '${w}'`, src: { kind: "words", rhymeWith: w, exclude: [w] } });
 const endings = [["phobia", "-phobia"], ["ism", "-ism"], ["graphy", "-graphy"], ["itis", "-itis"], ["cracy", "-cracy"], ["scope", "-scope"], ["meter", "-meter"], ["berry", "-berry"], ["fish", "-fish"], ["ball", "-ball"], ["ship", "-ship"], ["wood", "-wood"], ["ology", null]];
-for (const [suf, shown] of endings) if (shown) out.push({ id: `end-${suf}`, q: `Name a word ending in '${shown}'`, src: { kind: "words", re: `.${suf}$`, exclude: [suf] } });
+for (const [suf, shown] of endings.slice(0, 8)) if (shown) out.push({ id: `end-${suf}`, q: `Name a word ending in '${shown}'`, src: { kind: "words", re: `.${suf}$`, exclude: [suf] } });
 const patterns = [
   ["sx", "Name a word that starts with 'x'", "^x."], ["skn", "Name a word that starts with 'kn'", "^kn"], ["sps", "Name a word that starts with 'ps'", "^ps"],
   ["swr", "Name a word that starts with 'wr'", "^wr"], ["szz", "Name a word that contains 'zz'", "zz"], ["sex", "Name a word that ends in 'x'", ".x$"],
   ["sjj", "Name a word that starts with 'j' and ends with 'y'", "^j.*y$"], ["svow", "Name a word that contains all five vowels", "^(?=.*a)(?=.*e)(?=.*i)(?=.*o)(?=.*u)"],
   ["sdbl", "Name a word with two double letters in a row (like 'bookkeeper')", "(.)\\1(.)\\2"], ["spal", "Name a palindrome word (same backwards)", null],
 ];
-for (const [code, q, re] of patterns) out.push({ id: `wd-${code}`, q, src: re ? { kind: "words", re } : { kind: "words", palindrome: true } });
+for (const [code, q, re] of patterns.slice(0, 6)) out.push({ id: `wd-${code}`, q, src: re ? { kind: "words", re } : { kind: "words", palindrome: true } });
 
 // One line under each prompt saying what counts.
 const HINTS = {
@@ -250,6 +328,7 @@ const HINTS = {
   paint: "Any painting by them", comp: "Any piece: symphony, opera, concerto, sonata…", car: "Any car model, past or present",
   team: "Any player from any era, even for one season", char: "Any character, major or minor", rhyme: "Any English word that rhymes",
   end: "Any English word", wd: "Any English word",
+  tx: "Any species in the group, common or scientific name", nat: "Any wild species recorded there, common or scientific name",
 };
 for (const p of out) { const fam = p.id.split("-")[0]; if (HINTS[fam]) p.h = HINTS[fam]; }
 

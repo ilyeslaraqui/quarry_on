@@ -186,19 +186,37 @@
     if (c.noSpace.has(nn)) best.set(c.noSpace.get(nn), 0);
     const put = (idx, r) => { if (!best.has(idx) || r < best.get(idx)) best.set(idx, r); };
     const maxD = n.length >= 9 ? 2 : n.length >= 6 ? 2 : n.length >= 4 ? 1 : 0;
-    for (const k of c.aliasKeys) {
-      const idx = c.alias.get(k);
-      if (variants.includes(k)) { put(idx, 0); continue; }
-      if (n.length >= 3 && (" " + k + " ").includes(" " + n + " ")) { put(idx, 1); continue; }
-      if (n.length >= 4 && k.length >= 3) {
-        const lim = k.length < 5 ? Math.min(1, maxD) : maxD;
-        const d = levenshtein(n, k, lim);
-        if (d <= lim) { put(idx, 2 + d); continue; }
-        for (const w of k.split(" ")) {
-          if (w.length < 4 || w === k) continue;
-          const dw = levenshtein(n, w, maxD);
-          if (dw <= maxD) { put(idx, 3 + dw); break; }
+    // Index (built once per prompt): alias keys by length, and each word → the keys containing it.
+    // Long lists (30,000 footballers) stay fast to search on a phone.
+    if (!c.fz) {
+      const byLen = new Map(), words = new Map();
+      for (const k of c.aliasKeys) {
+        if (!byLen.has(k.length)) byLen.set(k.length, []);
+        byLen.get(k.length).push(k);
+        for (const w of new Set(k.split(" "))) { if (!words.has(w)) words.set(w, []); words.get(w).push(k); }
+      }
+      c.fz = { byLen, words };
+    }
+    for (const v of variants) if (c.alias.has(v)) put(c.alias.get(v), 0);
+    // the typed words appear whole inside a longer name ("muller" → Thomas Müller)
+    if (n.length >= 3) {
+      const first = n.split(" ")[0];
+      for (const k of c.fz.words.get(first) || []) if ((" " + k + " ").includes(" " + n + " ")) put(c.alias.get(k), 1);
+    }
+    if (n.length >= 4) {
+      // the whole name with a typo or two
+      for (let L = Math.max(3, n.length - maxD); L <= n.length + maxD; L++) {
+        for (const k of c.fz.byLen.get(L) || []) {
+          const lim = k.length < 5 ? Math.min(1, maxD) : maxD;
+          const d = levenshtein(n, k, lim);
+          if (d <= lim) put(c.alias.get(k), 2 + d);
         }
+      }
+      // one word of a longer name with a typo ("verstapen" → Max Verstappen)
+      for (const [w, keys] of c.fz.words) {
+        if (w.length < 4 || Math.abs(w.length - n.length) > maxD) continue;
+        const dw = levenshtein(n, w, maxD);
+        if (dw <= maxD) for (const k of keys) if (k !== w) put(c.alias.get(k), 3 + dw);
       }
     }
     // Nothing close? A more specific version of a listed answer ("barn owl" when only "owl" is

@@ -76,15 +76,19 @@ Open the **Friends** tab and tap **Invite friends**. This sends a link that adds
 
 ---
 
-## Worldwide answers (Wikidata + dictionaries)
+## Worldwide answers (Wikidata, GBIF + dictionaries)
 
-On top of the 70 hand-written prompts, the builder **generates around 430 more** from Wikidata and the dictionaries, so the game has up to 500 prompts. That's over two months of daily digs before any prompt comes back, plus a big pool for practice. They come in families:
+**The `answers/` folder in this zip is already built** (December 2026), so you don't need to run anything: just deploy it with the rest of the app. Every prompt has its full worldwide list: about 6,000 mammals, 11,000 birds, 28,000 footballers, 18,000 painters and so on, with names in 24 languages. The folder is about 90 MB; phones only download the 7 lists for the day they play, and Vercel compresses them. Rebuild only if you change prompts (see below).
+
+On top of the 70 hand-written prompts, the builder **generates around 430 more** from Wikidata, GBIF and the dictionaries, so the game has up to 500 prompts. That's over two months of daily digs before any prompt comes back, plus a big pool for practice. They come in families:
 
 - **Places by country:** "Name a city in Morocco", rivers, mountains, islands, castles, universities, football clubs
 - **People by country:** "Name a Moroccan footballer", writers, painters, singers, actors
 - **Food:** "Name a dish from Japanese cuisine", plus sauces, soups, cakes, spices
 - **Works:** "Name a song by Queen", "Name a film directed by Nolan", "Name a book or story by Victor Hugo", paintings, pieces, car models
 - **Teams and worlds:** "Name a footballer who has played for Real Madrid", "Name a character from The Simpsons"
+- **Wildlife by region (GBIF):** "Name a mammal found in Western Europe", "Name a bird found in Morocco", reptiles, amphibians, butterflies and moths, fungi and orchids, for 18 regions. These use wild sightings only (research-grade iNaturalist records on GBIF, the global biodiversity database), so zoo animals and pets don't count
+- **Animal and plant groups:** owls, birds of prey, parrots, penguins, rodents, bats, deer, beetles, butterflies, spiders, frogs, turtles, cacti, orchids, oaks, mushrooms and more, every species in the group
 - **Single categories:** volcanoes, constellations, Nobel winners, video games, airlines, dinosaurs, battles, UNESCO sites and more
 - **Words:** "Name a word that rhymes with 'moon'", "Name a word ending in '-phobia'", palindromes
 
@@ -92,7 +96,7 @@ The families are defined in `tools/families.mjs`. Add a country or an artist to 
 
 The hand-written lists in `js/prompts.js` cover the common answers. The builder adds everything else the world knows: every bridge, mountain, footballer, cheese or Pokémon on Wikidata, plus dictionary words for the word prompts. It also adds names in 24 Latin-script languages, from French, Spanish and German to Turkish, Indonesian, Swahili, Polish and Vietnamese ("Maroc", "pont Mohammed-VI", "Wien", "Harfang des neiges"), so friends from different countries can answer in their own language. Any of those is accepted, and "Did you mean…?" shows a short description, such as "cable-stayed bridge in Morocco".
 
-**Run it** (Node 18 or newer, nothing to install). From the project folder on your laptop:
+**Run it yourself** (Node 18 or newer, nothing to install). From the project folder on your laptop:
 
 ```
 node tools/build-answers.mjs
@@ -110,7 +114,8 @@ Then commit the `answers/` folder and Vercel redeploys. The generated prompts ap
 
 - **How new answers get a stone:** the builder counts how many Wikipedia language editions cover each answer, which is a good worldwide measure of familiarity. It calibrates that count against your hand-written answers. A new answer as well known as a typical Sapphire becomes a Sapphire, one as well known as a typical Emerald becomes an Emerald, and everything rarer becomes a Ruby. Your hand-written Copper answers, Diamonds and Opal traps always stay as you set them.
 - **Words:** "rhymes with cat" uses the CMU pronouncing dictionary. "Ends in -ology" and "q without u" use an English word list. Word frequency sets the stones.
-- **Safety:** each prompt in `tools/sources.mjs` lists the Wikidata ids it relies on, with the word their name must contain. If one doesn't match, that prompt is skipped and keeps its hand-written list, rather than filling up with the wrong things. Prompts with no source (things in a kitchen, …) keep their hand-written list. Body parts come from the Foundational Model of Anatomy ids on Wikidata, so every named organ, bone and muscle counts.
+- **Safety:** each prompt in `tools/sources.mjs` lists the Wikidata ids it relies on, with the word their name must contain. If one doesn't match, that prompt is skipped and keeps its hand-written list, rather than filling up with the wrong things. Prompts with no source (closed sets like F1 champions or Bond films, whose hand-written lists are already complete) keep their hand-written list. Body parts come from the Foundational Model of Anatomy ids on Wikidata, so every named organ, bone and muscle counts.
+- **If Node can't reach Wikidata** (some networks block it), run the downloads in a browser instead: `node tools/build-answers.mjs --manifest` writes `tools/manifest.json`. Open https://api.gbif.org/v1/ in Chrome, open the developer console, paste in `tools/fetch-core.js` then `tools/browser-build.js`, and run `QB.start(<paste the contents of manifest.json>)`. `QB.status()` shows progress. When it's finished, `QB.save()` downloads `quarry-on-answers.json.gz`. Then `node tools/build-answers.mjs --raw quarry-on-answers.json.gz` builds the answer files from it with no network.
 - **Options:** `--only p036,p040` rebuilds just those prompts. `--only 'city-*'` rebuilds a whole family. `--refresh` re-downloads instead of using the cache in `tools/.cache`.
 - **Rebuild any time:** past digs keep their scores, because each answer's stone is saved when it's played.
 
@@ -118,7 +123,7 @@ To change where a prompt's answers come from, or add a source for a new prompt, 
 
 ## French answers
 
-French speakers can type answers in French. The hand-written lists have French names in `js/prompts-fr.js`, for example "pivoine" gives Peony, "Dark Vador" gives Darth Vader and "Rogue" gives Snape. Every list built from Wikidata also includes French, Spanish, German, Italian, Portuguese and Dutch names. To add more French names, edit `js/prompts-fr.js`. Each entry is `English answer=french name|other spelling`. An entry whose English name isn't on the list yet is added as a new answer, such as "Fete de la Musique" for festivals.
+French speakers can type answers in French. The hand-written lists have French names in `js/prompts-fr.js`, for example "pivoine" gives Peony, "Dark Vador" gives Darth Vader and "Rogue" gives Snape. Every list built from Wikidata also includes names in 24 Latin-script languages, French included, and the common names of animals and plants. To add more French names, edit `js/prompts-fr.js`. Each entry is `English answer=french name|other spelling`. An entry whose English name isn't on the list yet is added as a new answer, such as "Fete de la Musique" for festivals.
 
 ## Adding or editing prompts
 
