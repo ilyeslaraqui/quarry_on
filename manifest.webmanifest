@@ -1,0 +1,16 @@
+{
+  "name": "Quarry On",
+  "short_name": "Quarry On",
+  "description": "Daily rare-answer trivia down a mine. The rarer your answer, the rarer the stone.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#08060a",
+  "theme_color": "#1b120d",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
