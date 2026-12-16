@@ -157,7 +157,7 @@
     const nn = n.replace(/ /g, "");
     if (c.noSpace.has(nn)) return c.answers[c.noSpace.get(nn)];
     if (n.length < 4) return null;
-    const maxD = n.length >= 9 ? 2 : n.length >= 6 ? 2 : n.length >= 4 ? 1 : 0;
+    const maxD = n.length >= 9 ? 2 : n.length >= 4 ? 1 : 0; // strict: a wrong answer shouldn't be "corrected" into a lookalike
     let best = null, bestD = maxD + 1, tie = false;
     for (const k of c.aliasKeys) {
       if (k.length < 4) continue;
@@ -181,11 +181,13 @@
     const nn = n.replace(/ /g, "");
     const variants = [n, n.replace(/es$/, ""), n.replace(/s$/, ""), n + "s"];
     for (const v of variants) if (c.byKey.has(v)) return { exact: c.byKey.get(v), list: [c.byKey.get(v)] };
+    // another accepted name ("lab", "z8", "berger allemand") counts straight away too
+    for (const v of variants) if (c.alias.has(v)) { const a = c.answers[c.alias.get(v)]; return { exact: a, list: [a] }; }
     if (c.noSpace.has(nn)) { const a = c.answers[c.noSpace.get(nn)]; if (a.key.replace(/ /g, "") === nn) return { exact: a, list: [a] }; }
     const best = new Map(); // answer index -> rank (lower is better)
     if (c.noSpace.has(nn)) best.set(c.noSpace.get(nn), 0);
     const put = (idx, r) => { if (!best.has(idx) || r < best.get(idx)) best.set(idx, r); };
-    const maxD = n.length >= 9 ? 2 : n.length >= 6 ? 2 : n.length >= 4 ? 1 : 0;
+    const maxD = n.length >= 9 ? 2 : n.length >= 4 ? 1 : 0; // strict: a wrong answer shouldn't be "corrected" into a lookalike
     // Index (built once per prompt): alias keys by length, and each word → the keys containing it.
     // Long lists (30,000 footballers) stay fast to search on a phone.
     if (!c.fz) {
@@ -199,7 +201,8 @@
     }
     for (const v of variants) if (c.alias.has(v)) put(c.alias.get(v), 0);
     // the typed words appear whole inside a longer name ("muller" → Thomas Müller)
-    if (n.length >= 3) {
+    // (also two characters with a digit: "z8" → BMW Z8, "f1" …)
+    if (n.length >= 3 || (n.length === 2 && /\d/.test(n))) {
       const first = n.split(" ")[0];
       for (const k of c.fz.words.get(first) || []) if ((" " + k + " ").includes(" " + n + " ")) put(c.alias.get(k), 1);
     }
@@ -207,6 +210,7 @@
       // the whole name with a typo or two
       for (let L = Math.max(3, n.length - maxD); L <= n.length + maxD; L++) {
         for (const k of c.fz.byLen.get(L) || []) {
+          if (k[0] !== n[0]) continue; // a slip rarely hits the first letter; "thames" ≠ "rhames"
           const lim = k.length < 5 ? Math.min(1, maxD) : maxD;
           const d = levenshtein(n, k, lim);
           if (d <= lim) put(c.alias.get(k), 2 + d);
@@ -214,9 +218,10 @@
       }
       // one word of a longer name with a typo ("verstapen" → Max Verstappen)
       for (const [w, keys] of c.fz.words) {
-        if (w.length < 4 || Math.abs(w.length - n.length) > maxD) continue;
-        const dw = levenshtein(n, w, maxD);
-        if (dw <= maxD) for (const k of keys) if (k !== w) put(c.alias.get(k), 3 + dw);
+        // one slip only, and only on longer words ("thames" must not become River Thomas)
+        if (w.length < 5 || w[0] !== n[0] || Math.abs(w.length - n.length) > 1) continue;
+        const dw = levenshtein(n, w, 1);
+        if (dw <= 1) for (const k of keys) if (k !== w) put(c.alias.get(k), 3 + dw);
       }
     }
     // Nothing close? A more specific version of a listed answer ("barn owl" when only "owl" is

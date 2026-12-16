@@ -319,5 +319,11 @@ details summary::-webkit-details-marker { display: none; }
 .tablepage .arow { padding-bottom: 12px; }
 .more-btn { margin-top: 8px; }
 .dline { display: block; margin: 4px 0; }
-.hit { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.hit { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.hit .spacer { flex: 1; }
+.flag-btn { background: none; border: 1px solid var(--line); color: inherit; opacity: 0.7; border-radius: 8px; padding: 2px 9px; font-size: 15px; cursor: pointer; }
+.flag-menu { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; margin-top: 4px; }
+.flag-menu button { background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: inherit; border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; }
+.yours-row { padding-bottom: 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.tp-tip { font-size: 12px; margin-top: 6px; }
 body.table-open #app, body.table-open .mine, body.table-open .tabbar { display: none; }

@@ -175,3 +175,22 @@ revoke execute on function public.answer_counts(date, date), public.prompt_count
 grant execute on function public.answer_counts(date, date), public.prompt_counts(text[]), public.day_population(date),
   public.my_friends(date), public.friends_answers(date, date), public.add_friend(text), public.remove_friend(uuid)
   to authenticated;
+
+-- ---------------------------------------------------------------- flags (added in v12)
+-- "This stone looks wrong" reports from the answer table. Players can only add and read their own;
+-- you read them all in Supabase → Table Editor → flags (or SQL: select * from flags order by created_at desc).
+create table if not exists public.flags (
+  user_id    uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  prompt_id  text not null check (char_length(prompt_id) <= 16),
+  answer_key text not null check (char_length(answer_key) between 1 and 80),
+  label      text check (char_length(label) <= 80),
+  tier       text check (char_length(tier) <= 12),
+  kind       text not null check (kind in ('rarer', 'commoner', 'wrong', 'missing')),
+  created_at timestamptz not null default now(),
+  primary key (user_id, prompt_id, answer_key)
+);
+grant select, insert, update on public.flags to authenticated;
+revoke all on public.flags from anon;
+alter table public.flags enable row level security;
+drop policy if exists "flags: own" on public.flags;
+create policy "flags: own" on public.flags for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());

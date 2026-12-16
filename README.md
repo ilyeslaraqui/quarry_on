@@ -80,19 +80,19 @@ Open the **Friends** tab and tap **Invite friends**. This sends a link that adds
 
 **The `answers/` folder in this zip is already built** (December 2026), so you don't need to run anything: just deploy it with the rest of the app. Every prompt has its full worldwide list: about 6,000 mammals, 11,000 birds, 28,000 footballers, 18,000 painters and so on, with names in 24 languages. The folder is about 90 MB; phones only download the 7 lists for the day they play, and Vercel compresses them. Rebuild only if you change prompts (see below).
 
-On top of the 70 hand-written prompts, the builder **generates around 430 more** from Wikidata, GBIF and the dictionaries, so the game has up to 500 prompts. That's over two months of daily digs before any prompt comes back, plus a big pool for practice. They come in families:
+On top of the 70 hand-written prompts, the builder **generates around 290 more** from Wikidata, GBIF and the dictionaries, so the game has about 360 prompts. That's about seven weeks of daily digs before any prompt comes back, plus a big pool for practice. They come in families:
 
-- **Places by country:** "Name a city in Morocco", rivers, mountains, islands, castles, universities, football clubs
+- **Places by country:** "Name a city or town in Morocco" for 14 big countries, football clubs (rivers, mountains, islands, castles and universities of one country were dropped as too niche)
 - **People by country:** "Name a Moroccan footballer", writers, painters, singers, actors
 - **Food:** "Name a dish from Japanese cuisine", plus sauces, soups, cakes, spices
 - **Works:** "Name a song by Queen", "Name a film directed by Nolan", "Name a book or story by Victor Hugo", paintings, pieces, car models
 - **Teams and worlds:** "Name a footballer who has played for Real Madrid", "Name a character from The Simpsons"
-- **Wildlife by region (GBIF):** "Name a mammal found in Western Europe", "Name a bird found in Morocco", reptiles, amphibians, butterflies and moths, fungi and orchids, for 18 regions. These use wild sightings only (research-grade iNaturalist records on GBIF, the global biodiversity database), so zoo animals and pets don't count
-- **Animal and plant groups:** owls, birds of prey, parrots, penguins, rodents, bats, deer, beetles, butterflies, spiders, frogs, turtles, cacti, orchids, oaks, mushrooms and more, every species in the group
+- **Wildlife by region (GBIF):** "Name a wild animal found in India", for 18 regions: any wild mammal, bird, reptile or amphibian seen there. The everyday kind counts ("tortoise", "owl"), and naming the species scores more. These use wild sightings only (research-grade iNaturalist records on GBIF, the global biodiversity database), so zoo animals and pets don't count
+- **Animal and plant groups:** broad mixes rather than one narrow group: "a bird of prey or an owl", "an insect", "a reptile", "a sea creature", "a wild cat, wild dog, weasel, otter or badger", "a breed of dog, cat or horse", cacti, palms and orchids, mushrooms… The everyday word counts too ("owl", "crab", "tortoise")
 - **Single categories:** volcanoes, constellations, Nobel winners, video games, airlines, dinosaurs, battles, UNESCO sites and more
 - **Words:** "Name a word that rhymes with 'moon'", "Name a word ending in '-phobia'", palindromes
 
-The families are defined in `tools/families.mjs`. Add a country or an artist to a list there and the next build makes the prompt. A generated prompt is left out if any of its Wikidata ids doesn't match the expected name, or if it ends up with fewer than 20 answers. If more than 500 prompts in total come through, the generated ones with the fewest answers are left out. Generated prompts get their stones by familiarity rank, in Krillion-like proportions: 2–10 Copper, up to 60 Sapphire, up to 200 Emerald and the rest Ruby. Each also gets one Diamond, a well-known pick from the uncommon answers, and on lists of 300+ answers the rarest ~2% become Diamonds too.
+The families are defined in `tools/families.mjs`. Add a country or an artist to a list there and the next build makes the prompt. A generated prompt is left out if any of its Wikidata ids doesn't match the expected name, or if it ends up with fewer than 20 answers. If more than 500 prompts in total come through, the generated ones with the fewest answers are left out. A family can also combine several lists into one prompt (`kind: "union"`, listing the parts in `components`).
 
 The hand-written lists in `js/prompts.js` cover the common answers. The builder adds everything else the world knows: every bridge, mountain, footballer, cheese or Pokémon on Wikidata, plus dictionary words for the word prompts. It also adds names in 24 Latin-script languages, from French, Spanish and German to Turkish, Indonesian, Swahili, Polish and Vietnamese ("Maroc", "pont Mohammed-VI", "Wien", "Harfang des neiges"), so friends from different countries can answer in their own language. Any of those is accepted, and "Did you mean…?" shows a short description, such as "cable-stayed bridge in Morocco".
 
@@ -112,10 +112,10 @@ p036  Name a famous bridge
 
 Then commit the `answers/` folder and Vercel redeploys. The generated prompts appear in the game automatically. Expect the folder to be tens of MB, which is fine for GitHub and Vercel. Phones only download the 7 answer files for the day they play, a few hundred KB.
 
-- **How new answers get a stone:** the builder counts how many Wikipedia language editions cover each answer, which is a good worldwide measure of familiarity. It calibrates that count against your hand-written answers. A new answer as well known as a typical Sapphire becomes a Sapphire, one as well known as a typical Emerald becomes an Emerald, and everything rarer becomes a Ruby. Your hand-written Copper answers, Diamonds and Opal traps always stay as you set them.
+- **How answers get a stone:** every answer on a list is ranked by how many people read its Wikipedia page (English + French, last 60 days), which tracks what people actually know far better than counting language editions: Confiture beats Bar-le-duc jelly, Lambeth beats Finchley. Answers with no page fall back to the number of Wikipedia editions, below everything that has one. Hand-written answers Wikidata doesn't know keep their place in your order. Then stones go by rank: on lists under 150 answers ~10% Copper, ~55% Sapphire, ~27% Emerald, the rest Ruby; on longer lists a few Copper, ~8% Sapphire, ~15% Emerald, the rest Ruby, and the rarest ~2% become Diamonds on lists of 300+. Generated prompts also get one Diamond from the uncommon band. Gems and Opal traps in `FATHOM_SPECIALS` always win. The page views come from `quarry-on-pageviews.json.gz`, fetched in a browser (see below) and passed with `--views`.
 - **Words:** "rhymes with cat" uses the CMU pronouncing dictionary. "Ends in -ology" and "q without u" use an English word list. Word frequency sets the stones.
 - **Safety:** each prompt in `tools/sources.mjs` lists the Wikidata ids it relies on, with the word their name must contain. If one doesn't match, that prompt is skipped and keeps its hand-written list, rather than filling up with the wrong things. Prompts with no source (closed sets like F1 champions or Bond films, whose hand-written lists are already complete) keep their hand-written list. Body parts come from the Foundational Model of Anatomy ids on Wikidata, so every named organ, bone and muscle counts.
-- **If Node can't reach Wikidata** (some networks block it), run the downloads in a browser instead: `node tools/build-answers.mjs --manifest` writes `tools/manifest.json`. Open https://api.gbif.org/v1/ in Chrome, open the developer console, paste in `tools/fetch-core.js` then `tools/browser-build.js`, and run `QB.start(<paste the contents of manifest.json>)`. `QB.status()` shows progress. When it's finished, `QB.save()` downloads `quarry-on-answers.json.gz`. Then `node tools/build-answers.mjs --raw quarry-on-answers.json.gz` builds the answer files from it with no network.
+- **If Node can't reach Wikidata** (some networks block it), run the downloads in a browser instead: `node tools/build-answers.mjs --manifest` writes `tools/manifest.json`. Open https://api.gbif.org/v1/ in Chrome, open the developer console, paste in `tools/fetch-core.js` then `tools/browser-build.js`, and run `QB.start(<paste the contents of manifest.json>)`. `QB.status()` shows progress. When it's finished, `QB.save()` downloads `quarry-on-answers.json.gz`. Then `node tools/build-answers.mjs --raw quarry-on-answers.json.gz` builds the answer files from it with no network. For rarity by page views, also paste `tools/browser-views.js` in the same console; it downloads `quarry-on-pageviews.json.gz`. Add `--views quarry-on-pageviews.json.gz` to the build command. Without it, rarity falls back to counting Wikipedia language editions.
 - **Options:** `--only p036,p040` rebuilds just those prompts. `--only 'city-*'` rebuilds a whole family. `--refresh` re-downloads instead of using the cache in `tools/.cache`.
 - **Rebuild any time:** past digs keep their scores, because each answer's stone is saved when it's played.
 
@@ -124,6 +124,19 @@ To change where a prompt's answers come from, or add a source for a new prompt, 
 ## French answers
 
 French speakers can type answers in French. The hand-written lists have French names in `js/prompts-fr.js`, for example "pivoine" gives Peony, "Dark Vador" gives Darth Vader and "Rogue" gives Snape. Every list built from Wikidata also includes names in 24 Latin-script languages, French included, and the common names of animals and plants. To add more French names, edit `js/prompts-fr.js`. Each entry is `English answer=french name|other spelling`. An entry whose English name isn't on the list yet is added as a new answer, such as "Fete de la Musique" for festivals.
+
+## Flags: "this stone looks wrong"
+
+In any answer table, your own answer and every search result has a ⚑ button. Tap it, then pick "Should be rarer", "Should be more common" or "Not a real answer". When a search finds nothing, you can flag what you typed as a missing answer. Each player keeps one flag per answer; a new choice replaces the old one.
+
+Flags are saved in the `flags` table in Supabase. **After updating to v12, run `supabase/schema.sql` again once** (SQL Editor → paste → Run; it's safe to re-run) so the table exists. To read them: Table Editor → flags, or in the SQL Editor:
+
+```sql
+select prompt_id, label, tier, kind, count(*) as n
+from flags group by 1, 2, 3, 4 order by n desc;
+```
+
+Export that as CSV and send it over to fix the lists in a batch.
 
 ## Adding or editing prompts
 
@@ -152,7 +165,7 @@ js/prompts-fr.js        French names for the hand-written answers ("pivoine", "D
 answers/                worldwide answer lists made by the builder (one file per prompt)
 tools/build-answers.mjs the Wikidata + dictionary builder
 tools/sources.mjs       where each hand-written prompt's worldwide answers come from
-tools/families.mjs      the ~475 generated prompts (families × countries, artists, clubs…)
+tools/families.mjs      the ~290 generated prompts (families × countries, artists, clubs…)
 js/engine.js            answer matching, rarity scoring, daily prompt selection
 js/store.js             Supabase + Demo data layers
 js/app.js               screens: home, dig, results, friends, stats, settings

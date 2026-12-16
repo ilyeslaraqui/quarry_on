@@ -1,0 +1,4 @@
+{
+  "_about": "Hand fixes after the automatic ranking, e.g. from flags players sent. { list id: { answer label: stone } }. Stones: copper, sapphire, emerald, ruby, diamond. Rebuild after editing.",
+  "dish-fr": { "Confiture": "sapphire" }
+}

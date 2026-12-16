@@ -89,6 +89,11 @@
       async friendAnswers(fromDay, toDay) { return await rpc("friends_answers", { d_from: fromDay, d_to: toDay }); }, // [{friend_id,name,day,idx,prompt_id,answer_key,tier}]
       async addFriend(code) { const r = await rpc("add_friend", { friend_code: code.trim().toUpperCase() }); return Array.isArray(r) ? r[0] : r; },
       async removeFriend(id) { await rpc("remove_friend", { fid: id }); },
+      // "This stone looks wrong": one report per player per answer, a new one replaces the old
+      async flag(promptId, key, label, tier, kind) {
+        const { error } = await sb.from("flags").upsert({ user_id: me.id, prompt_id: promptId, answer_key: String(key).slice(0, 80), label: (label || "").slice(0, 80), tier: tier || null, kind });
+        if (error) throw new Error(/relation .*flags|does not exist|schema cache/i.test(error.message) ? "Flags need the v12 database update: run supabase/schema.sql again in Supabase." : error.message);
+      },
       async signOut() { await sb.auth.signOut(); },
     };
   }
@@ -156,6 +161,9 @@
 
     return {
       demo: true,
+      async flag(promptId, key, label, tier, kind) {
+        const f = lsGet("fathom-demo-flags", {}); f[promptId + "|" + key] = { label, tier, kind, at: Date.now() }; lsSet("fathom-demo-flags", f);
+      },
       async init() { return me || { id: "me", name: null, code: null }; },
       me: () => me || { id: "me", name: null, code: null },
       async setName(name) {

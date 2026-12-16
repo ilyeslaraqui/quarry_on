@@ -66,6 +66,8 @@ const the = (name) => name.replace(/^the /, "the "); // keep "the" inside senten
 
 // ---------------------------------------------------------------- families
 const out = [];
+// lists that only feed broader prompts ("union" sources); fetched and built, never asked on their own
+export const components = {};
 function add(id, q, src) {
   if (id.length > 16) throw new Error("prompt id too long: " + id);
   if (out.some((p) => p.id === id)) throw new Error("duplicate prompt id: " + id);
@@ -73,41 +75,56 @@ function add(id, q, src) {
 }
 const placeCheck = (qid, re) => ({ [qid]: re });
 
-// Places, by country
-for (const [c, qid, name, , re] of pick("fr de it es uk jp in br ma eg ca au mx nl be ch pt gr tr ie dz tn cn ru"))
+// Places, by country (only cities: rivers, mountains, islands, castles and universities of a
+// single country were too niche to be fun)
+for (const [c, qid, name, , re] of pick("fr de it es uk jp in br ma eg ca au mx cn"))
   // Any city, town or village. Most countries: the general classes plus each country's own (commune of
   // France, comune of Italy…), looked up class by class (fast). North African countries tag their towns
   // less consistently, so there any human settlement counts.
   add(`city-${c}`, `Name a city or town in ${the(name)}`, "ma eg dz tn".includes(c)
     ? { where: `hint:Query hint:optimizer "None" . ?item wdt:P17 wd:${qid} . ?item wdt:P31/wdt:P279* wd:Q486972 .`, fallback: `?item wdt:P31 wd:Q515 ; wdt:P17 wd:${qid} .`, min: 5, limit: 8000, desc: true, check: { Q486972: "human settlement", ...placeCheck(qid, re) } }
-    : { where: `hint:Query hint:optimizer "None" . VALUES ?c { wd:Q515 wd:Q3957 wd:Q1549591 wd:Q1637706 wd:Q200250 wd:Q5119 wd:Q484170 wd:Q747074 wd:Q2074737 wd:Q262166 wd:Q42744322 wd:Q2039348 wd:Q493522 wd:Q70208 wd:Q1093829 wd:Q15127012 wd:Q3184121 wd:Q494721 wd:Q1059478 wd:Q13217644 wd:Q748149 wd:Q1500350 wd:Q7930989 wd:Q1906268 } ?item wdt:P31 ?c . ?item wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q515 ; wdt:P17 wd:${qid} .`, min: 10, limit: 8000, desc: true, check: { Q515: "^city$", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("fr de it es uk us in br ma ca au ru"))
-  add(`river-${c}`, `Name a river in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q4022 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q4022 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["river", "rio", "riviere", "fleuve", "oued", "fluss", "fiume"], check: { Q4022: "river", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("fr it es ch us jp ma nz"))
-  add(`mount-${c}`, `Name a mountain in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q8502 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q8502 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["mount", "mont", "monte", "mountain", "pic", "pico", "jebel", "jbel", "djebel"], check: { Q8502: "mountain", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("gr it es jp id uk"))
-  add(`isle-${c}`, `Name an island of ${the(name)}`, { excludeDesc: "country|sovereign state|archipelago|state of|constituent|prefecture|province|municipality|region of", where: `?item wdt:P31/wdt:P279* wd:Q23442 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q23442 ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["island", "isle", "ile", "isla", "isola"], check: { Q23442: "island", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("fr de it es uk pt"))
-  add(`castle-${c}`, `Name a castle or palace in ${the(name)}`, { where: `VALUES ?cls { wd:Q23413 wd:Q16560 } ?item wdt:P31/wdt:P279* ?cls ; wdt:P17 wd:${qid} .`, fallback: `VALUES ?cls { wd:Q23413 wd:Q16560 } ?item wdt:P31 ?cls ; wdt:P17 wd:${qid} .`, min: 2, limit: 3000, desc: true, strip: ["castle", "chateau", "castillo", "castello", "schloss", "burg", "palace", "palais", "palacio", "palazzo"], check: { Q23413: "castle", Q16560: "palace", ...placeCheck(qid, re) } });
-for (const [c, qid, name, , re] of pick("uk us fr de it"))
-  add(`uni-${c}`, `Name a university in ${the(name)}`, { where: `?item wdt:P31/wdt:P279* wd:Q3918 ; wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q3918 ; wdt:P17 wd:${qid} .`, min: 3, limit: 3000, desc: true, check: { Q3918: "university", ...placeCheck(qid, re) } });
+    : { where: `hint:Query hint:optimizer "None" . VALUES ?c { wd:Q515 wd:Q1867820 wd:Q3957 wd:Q1549591 wd:Q1637706 wd:Q200250 wd:Q5119 wd:Q484170 wd:Q747074 wd:Q2074737 wd:Q262166 wd:Q42744322 wd:Q2039348 wd:Q493522 wd:Q70208 wd:Q1093829 wd:Q15127012 wd:Q3184121 wd:Q494721 wd:Q1059478 wd:Q13217644 wd:Q748149 wd:Q1500350 wd:Q7930989 wd:Q1906268 } ?item wdt:P31 ?c . ?item wdt:P17 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q515 ; wdt:P17 wd:${qid} .`, min: 10, limit: 8000, desc: true, check: { Q515: "^city$", ...placeCheck(qid, re) } });
 
+// Regions and cities that also count as the cuisine's own ("Provençal fish stew" is French)
+const DISH_OWN = {
+  fr: "provence|proven.al|brittany|breton|alsac|normand|paris|lyon|savoy|basque|burgund|gascon|corsica|occitan|lorraine|auvergne",
+  it: "sicil|neapolitan|naples|roman|rome|tuscan|venetian|venice|milan|lombard|piedmont|ligurian|genoa|emilia|bologn|sardinia|apulia|calabria",
+  es: "catalan|basque|andalusian|valencian|galician|madrid|canary|asturian",
+  jp: "okinawa|osaka|tokyo|kyoto|hokkaido", in: "punjabi|bengali|gujarati|kerala|tamil|hyderabad|mughlai|goan|rajasthan|kashmiri|south asian",
+  mx: "oaxaca|yucat|puebla|jalisco|mesoamerican|aztec", ma: "maghreb|berber|amazigh|north african|fez|fes|marrakech",
+  cn: "cantonese|sichuan|szechuan|hunan|shanghai|beijing|peking|hong kong|taiwan|fujian|hakka|teochew|dim sum",
+  tr: "ottoman|anatolia|istanbul", gr: "cretan|crete|cypriot|cyprus|byzantine", th: "isan|isaan|lanna|bangkok", lb: "levant|middle eastern|arab",
+};
 // Food, by country
 for (const [c, qid, , adj, re] of pick("fr it es jp in mx ma cn tr gr th lb"))
-  add(`dish-${c}`, `Name a dish from ${adj} cuisine`, { where: `?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q746549 ; wdt:P495 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q746549 ; wdt:P495 wd:${qid} .`, min: 1, limit: 2000, desc: true, check: { Q746549: "dish", ...placeCheck(qid, re) } });
+  add(`dish-${c}`, `Name a dish from ${adj} cuisine`, { where: `?item (wdt:P31|wdt:P279)/wdt:P279* wd:Q746549 ; wdt:P495 wd:${qid} .`, fallback: `?item wdt:P31 wd:Q746549 ; wdt:P495 wd:${qid} .`, min: 1, limit: 2000, desc: true, origin: { adj, re: `${adj}|${re}|${DISH_OWN[c] || ""}` }, check: { Q746549: "dish", ...placeCheck(qid, re) } });
 
 // People, by country
 const people = [
-  ["fb", "footballer", "Q937857", "football player", 6, "fr de it es uk br ar ma pt nl ng sn"],
-  ["wr", "writer", "Q36180", "writer", 8, "fr de it es uk us ru jp ie in"],
-  ["pa", "painter", "Q1028181", "painter", 6, "fr de it es nl uk us ru be mx"],
+  ["fb", "footballer", "Q937857", "football player", 6, "fr de it es uk br ar ma pt nl"],
+  ["wr", "writer", "Q36180", "writer", 8, "fr de it es uk us ru jp"],
+  ["pa", "painter", "Q1028181", "painter", 6, "fr de it es nl uk us"],
   ["si", "singer", "Q177220", "singer", 6, "fr us uk it es kr br ma"],
   ["ac", "actor or actress", "Q33999", "actor", 8, "fr us uk it in jp kr es"],
 ];
+// What the person is known for comes first in their one-line description: Albert Camus played in goal
+// as a young man, but he is a "philosopher, author, and journalist", so he's not a French footballer;
+// Brigitte Bardot sang, but she is an "actress and singer" (see firstRole in build-answers.mjs)
+// Shakespeare and Dante are listed as playwright and poet, not "writer": all of these count
+const WRITER_OCC = "Q36180 Q49757 Q6625963 Q214917 Q482980";
+// Tolstoy was a citizen of the Russian Empire and Shakespeare of the Kingdom of England: older writers
+// and painters count under the country's earlier states
+const OLD_STATES = { fr: "Q70972 Q58296 Q71084 Q71092 Q70802 Q584683 Q207162", de: "Q12548 Q43287 Q27306 Q41304 Q7318 Q713750 Q16957 Q154195 Q153015 Q150981",
+  it: "Q172579 Q148540 Q170174 Q4948 Q173065 Q13002 Q153233 Q165154 Q154849 Q2277", es: "Q179293 Q80702 Q204920 Q199688", uk: "Q179876 Q161885 Q174193 Q230791",
+  ru: "Q34266 Q186096 Q15180 Q2184", jp: "Q188712 Q193066", nl: "Q170072 Q29999" };
+// Oscar Wilde died in Paris but is an "Irish poet": a description naming another nationality, and not
+// this one, drops the person from the list
+const PEOPLE_OWN = { uk: "english|scottish|welsh|northern irish|britain|england|scotland|wales", us: "america", kr: "korean", nl: "holland",
+  ma: "morocc|amazigh|berber", fr: "breton|corsican|alsatian|basque", es: "catalan|basque|galician|andalusian", de: "bavarian|prussian", it: "sicilian|neapolitan|venetian|sardinian", ar: "argentin", ru: "soviet", in: "bengali|tamil|punjabi|telugu|marathi|malayalam|kannada|gujarati|south asian" };
 // Dutch citizenship is usually recorded as the Kingdom of the Netherlands (Q29999)
 for (const [code, noun, occ, occRe, min, codes] of people)
   for (const [c, qid, , adj, re] of pick(codes))
-    add(`${code}-${c}`, `Name ${/^[AEIOU]/.test(adj) ? "an" : "a"} ${adj} ${noun}`, { where: c === "nl" ? `VALUES ?nat { wd:Q55 wd:Q29999 } ?item wdt:P106 wd:${occ} ; wdt:P27 ?nat .` : `?item wdt:P106 wd:${occ} ; wdt:P27 wd:${qid} .`, min, limit: 3000, desc: true, check: { [occ]: occRe, ...placeCheck(qid, re) } });
+    add(`${code}-${c}`, `Name ${/^[AEIOU]/.test(adj) ? "an" : "a"} ${adj} ${noun}`, { where: code === "wr" || (OLD_STATES[c] && code === "pa") ? `VALUES ?nat { wd:${qid} ${(OLD_STATES[c] || "").split(" ").filter(Boolean).map((q) => "wd:" + q).join(" ")} } VALUES ?occ { ${(code === "wr" ? WRITER_OCC : occ).split(" ").map((q) => "wd:" + q).join(" ")} } ?item wdt:P106 ?occ ; wdt:P27 ?nat .` : c === "nl" ? `VALUES ?nat { wd:Q55 wd:Q29999 } ?item wdt:P106 wd:${occ} ; wdt:P27 ?nat .` : `?item wdt:P106 wd:${occ} ; wdt:P27 wd:${qid} .`, min, limit: 3000, desc: true, knownAs: code, origin: { adj, re: `${adj}|${re}|${PEOPLE_OWN[c] || ""}` }, check: { [occ]: occRe, ...placeCheck(qid, re) } });
 
 // Football clubs, by country
 for (const [c, qid, name, , re] of pick("uk fr de it es pt nl br ar ma"))
@@ -136,7 +153,7 @@ for (const [qid, name, re] of composers.slice(0, 8))
 
 const makers = [["Q27586", "Ferrari", "ferrari"], ["Q40993", "Porsche", "porsche"], ["Q26678", "BMW", "bmw"], ["Q53268", "Toyota", "toyota"], ["Q246", "Volkswagen", "volkswagen"], ["Q44294", "Ford", "ford"], ["Q36008", "Mercedes-Benz", "mercedes"], ["Q35886", "Lamborghini", "lamborghini"], ["Q6686", "Renault", "renault"], ["Q6742", "Peugeot", "peugeot"]];
 for (const [qid, name, re] of makers.slice(0, 8))
-  add(`car-${qid}`, `Name a car model made by ${name}`, { excludeLabel: "engine|transmission|gearbox|platform", excludeDesc: "engine|transmission|gearbox|platform|chassis", where: `?item wdt:P176 wd:${qid} ; wdt:P31/wdt:P279* wd:Q3231690 .`, fallback: `?item wdt:P176 wd:${qid} ; wdt:P31 wd:Q3231690 .`, min: 1, limit: 1500, check: { [qid]: re, Q3231690: "automobile model|car model" } });
+  add(`car-${qid}`, `Name a car model made by ${name}`, { excludeLabel: "engine|transmission|gearbox|platform", excludeDesc: "engine|transmission|gearbox|platform|chassis", where: `VALUES ?cls { wd:Q3231690 wd:Q59773381 } ?item wdt:P176 wd:${qid} ; wdt:P31/wdt:P279* ?cls .`, fallback: `?item wdt:P176 wd:${qid} ; wdt:P31 wd:Q3231690 .`, min: 1, limit: 1500, check: { [qid]: re, Q3231690: "automobile model|car model" } });
 
 const clubs = [["Q8682", "Real Madrid", "real madrid"], ["Q7156", "FC Barcelona", "barcelona"], ["Q18656", "Manchester United", "manchester united"], ["Q1130849", "Liverpool", "liverpool"], ["Q9617", "Arsenal", "arsenal"], ["Q9616", "Chelsea", "chelsea"], ["Q1422", "Juventus", "juventus"], ["Q1543", "AC Milan", "milan"], ["Q631", "Inter Milan", "inter"], ["Q15789", "Bayern Munich", "bayern"], ["Q483020", "Paris Saint-Germain", "paris saint"], ["Q81888", "Ajax", "ajax"], ["Q50602", "Manchester City", "manchester city"], ["Q18741", "Tottenham Hotspur", "tottenham"], ["Q41420", "Borussia Dortmund", "dortmund"], ["Q8701", "Atlético Madrid", "atl.tico"], ["Q132885", "Olympique de Marseille", "marseille"], ["Q131499", "Benfica", "benfica"], ["Q128446", "FC Porto", "porto"], ["Q19593", "Celtic", "celtic"]];
 for (const [qid, name, re] of clubs.slice(0, 15))
@@ -154,8 +171,6 @@ const single = [
   ["lake", "Name a lake", "?item wdt:P31/wdt:P279* wd:Q23397 .", 6, { Q23397: "lake" }, ["lake", "lac", "lago", "loch"]],
   ["island", "Name an island", "?item wdt:P31/wdt:P279* wd:Q23442 .", 10, { Q23442: "island" }, ["island", "isle", "ile", "isla"]],
   ["waterfall", "Name a waterfall", "?item wdt:P31/wdt:P279* wd:Q34038 .", 2, { Q34038: "waterfall" }, ["falls", "waterfall", "chutes", "cascade"]],
-  ["glacier", "Name a glacier", "?item wdt:P31/wdt:P279* wd:Q35666 .", 2, { Q35666: "glacier" }, ["glacier"]],
-  ["cave", "Name a cave", "?item wdt:P31/wdt:P279* wd:Q35509 .", 2, { Q35509: "cave" }, ["cave", "grotte", "cueva"]],
   ["natpark", "Name a national park", "?item wdt:P31/wdt:P279* wd:Q46169 .", 5, { Q46169: "national park" }, ["national park", "parc national", "parque nacional"]],
   ["skyscraper", "Name a skyscraper", "?item wdt:P31/wdt:P279* wd:Q11303 .", 5, { Q11303: "skyscraper" }, ["tower"]],
   ["stadium", "Name a stadium", "?item wdt:P31/wdt:P279* wd:Q483110 .", 8, { Q483110: "stadium" }, ["stadium", "stade", "estadio", "stadio"]],
@@ -168,7 +183,6 @@ const single = [
   ["band", "Name a band", "?item wdt:P31/wdt:P279* wd:Q215380 .", 20, { Q215380: "musical group|band" }, []],
   ["rapper", "Name a rapper", "?item wdt:P106 wd:Q2252262 .", 12, { Q2252262: "rapper" }, []],
   ["language", "Name a language", "?item wdt:P31/wdt:P279* wd:Q34770 .", 15, { Q34770: "language" }, ["language", "langue"]],
-  ["script", "Name a writing system or alphabet", "?item wdt:P31/wdt:P279* wd:Q8192 .", 5, { Q8192: "writing system" }, ["alphabet", "script"]],
   ["philos", "Name a philosopher", "?item wdt:P106 wd:Q4964182 .", 20, { Q4964182: "philosopher" }, []],
   ["explorer", "Name an explorer", "?item wdt:P106 wd:Q11900058 .", 10, { Q11900058: "explorer" }, []],
   ["astronaut", "Name an astronaut", "?item wdt:P106 wd:Q11631 .", 5, { Q11631: "astronaut" }, []],
@@ -185,7 +199,6 @@ const single = [
   ["athlete", "Name a track and field athlete", "?item wdt:P106 wd:Q11513337 .", 10, { Q11513337: "athletics|track" }, []],
   ["cricketer", "Name a cricketer", "?item wdt:P106 wd:Q12299841 .", 5, { Q12299841: "cricketer" }, []],
   ["rugby", "Name a rugby player", "?item wdt:P106 wd:Q14089670 .", 4, { Q14089670: "rugby" }, []],
-  ["keeper", "Name a football goalkeeper", "?item wdt:P413 wd:Q201330 .", 6, { Q201330: "goalkeeper" }, []],
   ["ballondor", "Name a Ballon d'Or winner", "?item wdt:P166 wd:Q166177 .", 2, { Q166177: "ballon d" }, []],
   ["nob-phys", "Name a Nobel Prize in Physics winner", "?item wdt:P166 wd:Q38104 .", 2, { Q38104: "nobel prize in physics" }, []],
   ["nob-lit", "Name a Nobel Prize in Literature winner", "?item wdt:P166 wd:Q37922 .", 2, { Q37922: "nobel prize in literature" }, []],
@@ -208,8 +221,6 @@ const single = [
   ["grape", "Name a grape variety", "?item (wdt:P31|wdt:P279)/wdt:P279?/wdt:P279? wd:Q10978 .", 2, { Q10978: "grape" }, []],
   ["catbreed", "Name a cat breed", "?item wdt:P31 wd:Q43577 .", 2, { Q43577: "cat breed" }, []],
   ["horse", "Name a horse breed", "?item wdt:P31 wd:Q1160573 .", 2, { Q1160573: "horse breed" }, []],
-  ["font", "Name a typeface (font)", "?item wdt:P31/wdt:P279* wd:Q17451 .", 2, { Q17451: "typeface" }, []],
-  ["boeing", "Name an aircraft made by Boeing", "?item wdt:P176 wd:Q66 ; wdt:P31/wdt:P279* wd:Q15056993 .", 2, { Q66: "boeing", Q15056993: "aircraft" }, []],
   ["airline", "Name an airline", "?item wdt:P31/wdt:P279* wd:Q46970 .", 6, { Q46970: "airline" }, []],
   ["airport", "Name an airport", "?item wdt:P31/wdt:P279* wd:Q1248784 .", 10, { Q1248784: "airport" }, ["airport", "aeroport"]],
   ["sitcom", "Name a sitcom", "?item wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P136 wd:Q170238 .", 3, { Q5398426: "television series", Q170238: "sitcom" }, []],
@@ -227,13 +238,18 @@ const single = [
 ];
 // extra filters for classes that also hold things that don't fit the question
 const FILTERS = {
-  dino: { excludeDesc: "bird|pigeon|dove|avian|aves" }, monkey: { excludeLabel: "^h\\. |^homo |\\bman$|^human$", excludeDesc: "human|hominin|hominid|homo " }, island: { excludeDesc: "country|sovereign state|archipelago" },
+  shark: { generics: true }, snake: { generics: true }, catfam: { generics: true }, fish: { generics: true },
+  dino: { excludeDesc: "bird|pigeon|dove|avian|aves" }, monkey: { generics: true, excludeLabel: "^h\\. |^homo |\\bman$|^human$", excludeDesc: "human|hominin|hominid|homo " }, island: { excludeDesc: "country|sovereign state|archipelago" },
   language: { excludeLabel: ":", excludeDesc: "programming|markup|computer|query|style sheet" },
   script: { excludeLabel: "radical|ideograph|^u\\+", excludeDesc: "character|font|typeface|glyph|radical|unicode" },
   sea: { excludeDesc: "former|prehistoric|ancient sea|paleo" }, glacier: { excludeDesc: "mountain|peak|summit" },
 };
-for (const [code, q, where, min, check, strip] of single)
-  add(`w-${code}`, q, { where, min, limit: 10000, desc: true, strip, check, ...(FILTERS[code] || {}) });
+// Lists that are only parts of broader prompts below (a cat breed on its own was too narrow)
+const PARTS_ONLY = new Set(["catbreed", "horse", "snake", "shark", "catfam", "monkey", "fish", "dino"]);
+for (const [code, q, where, min, check, strip] of single) {
+  const src = { kind: "wikidata", where, min, limit: 10000, desc: true, strip, check, ...(FILTERS[code] || {}) };
+  if (PARTS_ONLY.has(code)) components[`w-${code}`] = src; else add(`w-${code}`, q, src);
+}
 
 
 // ---------------------------------------------------------------- animal and plant groups (Wikidata taxonomy)
@@ -272,10 +288,26 @@ const taxa = [
   ["ptero", "Name a pterosaur", ["Q179204"], "pterosaur", 2, [GE]],
 ];
 for (const [code, q, ids, re, min, ranks] of taxa)
-  add(`tx-${code}`, q, {
+  components[`tx-${code}`] = ({ kind: "wikidata",
     where: `hint:Query hint:optimizer "None" . VALUES ?grp { ${ids.map((i) => "wd:" + i).join(" ")} } VALUES ?rank { ${ranks.join(" ")} } ?item wdt:P171+ ?grp ; wdt:P105 ?rank .`,
     min, limit: 8000, desc: true, check: Object.fromEntries(ids.map((i) => [i, re])),
   });
+// Broader prompts made of several groups: easier, and the everyday words ("owl", "crab") count too
+const U = (id, q, of, extra) => add(id, q, Object.assign({ kind: "union", of, desc: true, generics: true }, extra || {}));
+U("tx-raptor", "Name a bird of prey or an owl", ["tx-raptor", "tx-owl"]);
+U("tx-parrot", "Name a parrot, duck, goose, swan or penguin", ["tx-parrot", "tx-duck", "tx-penguin", "tx-gamebird"]);
+U("tx-rodent", "Name a rodent, bat or marsupial", ["tx-rodent", "tx-bat", "tx-marsup"]);
+U("tx-canid", "Name a wild cat, wild dog, weasel, otter or badger", ["w-catfam", "tx-canid", "tx-mustelid"]);
+U("tx-deer", "Name a deer, antelope, wild goat or other hoofed animal", ["tx-deer", "tx-bovid"]);
+U("tx-butterfly", "Name an insect (butterfly, bee, ant, dragonfly…)", ["tx-butterfly", "tx-bee", "tx-ant", "tx-dragonfly"]);
+U("tx-frog", "Name a frog, toad, newt or salamander", ["tx-frog", "tx-newt"]);
+U("tx-turtle", "Name a reptile (snake, turtle, crocodile…)", ["w-snake", "tx-turtle", "tx-croc"]);
+U("tx-crust", "Name a sea creature (octopus, crab, shark, fish…)", ["tx-cephalo", "tx-crust", "w-shark", "w-fish"]);
+U("tx-cactus", "Name a cactus, palm or orchid", ["tx-cactus", "tx-palm", "tx-orchid"]);
+U("tx-spider", "Name a spider species", ["tx-spider"]);
+U("tx-mushroom", "Name a mushroom", ["tx-mushroom"]);
+U("w-dino", "Name a dinosaur or pterosaur", ["w-dino", "tx-ptero"]);
+U("w-monkey", "Name a monkey, ape or other primate", ["w-monkey"]);
 
 // ---------------------------------------------------------------- wildlife by region (GBIF)
 // Every species seen in the wild there: research-grade iNaturalist records on GBIF (the global
@@ -295,15 +327,18 @@ const WILD = [
   ["bird", "a bird", 212, 3, "weu brit fr iber scan nafr ma eafr safr mide in jp au nz na br"],
   ["rept", "a reptile", [11592253, 11418114, 11493978], 2, "weu iber nafr eafr safr in au na br mx"],
   ["amph", "a frog, toad, newt or other amphibian", 131, 2, "weu iber na br au"],
-  ["lep", "a butterfly or moth", 797, 3, "weu brit fr iber na"],
-  ["fungi", "a mushroom or other fungus", 5, 3, "weu brit"],
-  ["orch", "an orchid", 7689, 3, "weu au"],
 ];
 for (const [code, noun, taxonKey, minCount, regions] of WILD)
   for (const r of regions.split(" ")) {
-    const [name, countries] = REGIONS[r];
-    add(`nat-${code}-${r}`, `Name ${noun} found in ${name}`, { kind: "gbif", taxonKey, countries: countries.split(" "), minCount, min: 1, limit: 8000, desc: true, check: {} });
+    const [, countries] = REGIONS[r];
+    components[`nat-${code}-${r}`] = { kind: "gbif", taxonKey, countries: countries.split(" "), minCount, min: 1, limit: 8000, desc: true, check: {} };
   }
+// One prompt per region with all its wild animals (mammals, birds, reptiles, amphibians). The id keeps
+// the old mammal prompt's id so past digs still find it.
+for (const r of Object.keys(REGIONS)) {
+  const of = ["mam", "bird", "rept", "amph"].map((c) => `nat-${c}-${r}`).filter((id) => components[id]);
+  if (of.length) U(`nat-mam-${r}`, `Name a wild animal found in ${REGIONS[r][0]}`, of);
+}
 
 // ---------------------------------------------------------------- dictionary prompts
 const rhymes = "moon light cake day ring ice rain blue dog star gold bear fun tree red cool time door house fish book heart bell coat nose hand love sock";
@@ -328,7 +363,7 @@ const HINTS = {
   paint: "Any painting by them", comp: "Any piece: symphony, opera, concerto, sonata…", car: "Any car model, past or present",
   team: "Any player from any era, even for one season", char: "Any character, major or minor", rhyme: "Any English word that rhymes",
   end: "Any English word", wd: "Any English word",
-  tx: "Any species in the group, common or scientific name", nat: "Any wild species recorded there, common or scientific name",
+  tx: "Any kind (e.g. owl) or species, common or scientific name", nat: "Any wild mammal, bird, reptile or amphibian seen there: a kind (tortoise) or a species",
 };
 for (const p of out) { const fam = p.id.split("-")[0]; if (HINTS[fam]) p.h = HINTS[fam]; }
 

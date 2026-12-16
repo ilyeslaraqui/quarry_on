@@ -729,7 +729,32 @@
       if (!ctl) fill();
       return block;
     };
-    const tiersView = h("div", { class: "atable" }, E.TIERS.filter((t) => (by[t.key] || []).length).map((t) => tierBlock(t, by[t.key])));
+    // "This stone looks wrong": flags go to the flags table in Supabase, to fix lists in batches
+    const sendFlag = async (a, kind, el) => {
+      const ok = await safely(() => store.flag(p.id, a.key, a.label, a.tier && a.tier.key, kind));
+      if (ok !== null) { el.replaceChildren(h("span", { class: "faint" }, "Thanks, flagged")); }
+    };
+    const flagRow = (a) => {
+      const row = h("div", { class: "hit" }, chip(a.tier), h("span", { class: a.key === mineKey ? "yours" : "" }, a.label), h("span", { class: "spacer" }));
+      const btn = h("button", { class: "flag-btn", "aria-label": `Flag ${a.label}`, onclick: () => {
+        const menu = h("span", { class: "flag-menu" },
+          h("button", { onclick: () => sendFlag(a, "rarer", menu) }, "Should be rarer"),
+          h("button", { onclick: () => sendFlag(a, "commoner", menu) }, "Should be more common"),
+          h("button", { onclick: () => sendFlag(a, "wrong", menu) }, "Not a real answer"));
+        btn.replaceWith(menu);
+      } }, "⚑");
+      row.appendChild(btn);
+      return row;
+    };
+    const missingBtn = (text) => {
+      const wrap = h("div", { class: "flag-menu" });
+      const v = text.trim();
+      if (v.length >= 2) wrap.appendChild(h("button", { onclick: () => sendFlag({ key: "missing:" + E.normalize(v), label: v, tier: null }, "missing", wrap) }, `“${v}” is a real answer: flag it as missing`));
+      return wrap;
+    };
+    const mineAns = mineKey ? all.find((a) => a.key === mineKey) : null;
+    const yoursRow = mineAns ? h("div", { class: "atable yours-row" }, h("div", { class: "faint" }, "Your answer (tap ⚑ if its stone looks wrong)"), flagRow(mineAns)) : null;
+    const tiersView = h("div", { class: "atable" }, yoursRow, E.TIERS.filter((t) => (by[t.key] || []).length).map((t) => tierBlock(t, by[t.key])));
     const results = h("div", { class: "atable", style: { display: "none" } });
     const search = h("input", { class: "tsearch", type: "search", placeholder: `Search ${all.length.toLocaleString("en-GB")} answers`, autocomplete: "off", autocapitalize: "off", spellcheck: "false", oninput: () => {
       const q = E.normalize(search.value);
@@ -737,7 +762,7 @@
       const seen = new Set();
       for (const [k, idx] of comp.alias) { if (seen.size >= 120) break; if (k.includes(q)) seen.add(idx); }
       const hits = [...seen].sort((x, y) => x - y).map((idx) => all[idx]);
-      results.replaceChildren(...(hits.length ? hits.map((a) => h("div", { class: "hit" }, chip(a.tier), h("span", { class: a.key === mineKey ? "yours" : "" }, a.label))) : [h("div", { class: "faint" }, "Not on the list")]));
+      results.replaceChildren(...(hits.length ? hits.map((a) => flagRow(a)) : [h("div", { class: "faint" }, "Not on the list"), missingBtn(search.value)]));
       results.style.display = ""; tiersView.style.display = "none";
       body.scrollTop = 0;
     } });
@@ -745,7 +770,7 @@
     const close = () => { page.remove(); document.body.classList.remove("table-open"); };
     const page = h("div", { class: "tablepage", role: "dialog", "aria-modal": "true" },
       h("header", null, h("div", { class: "tp-q" }, p.q, hintFor(p) ? h("div", { class: "q-hint" }, hintFor(p)) : null), h("button", { class: "reveal-btn", onclick: close, "aria-label": "Close" }, "Done")),
-      h("div", { class: "tp-search" }, search),
+      h("div", { class: "tp-search" }, search, h("div", { class: "faint tp-tip" }, "Search an answer, then ⚑ to flag a stone that looks wrong")),
       body);
     document.body.classList.add("table-open");
     document.body.appendChild(page);
